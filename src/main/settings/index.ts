@@ -3,8 +3,8 @@ import path from 'node:path'
 
 import { z } from 'zod'
 
-import { type ServerConfig,serverConfigSchema } from '../../shared/server'
-import { type Settings,settingsSchema } from '../../shared/settings'
+import { type ServerConfig, serverConfigSchema } from '../../shared/server'
+import { type Settings, settingsSchema } from '../../shared/settings'
 import { atomicWrite, exists } from '../infra/filesystem'
 import { AppError } from '../utils/errors'
 

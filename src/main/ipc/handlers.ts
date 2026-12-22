@@ -12,6 +12,7 @@ import { atomicWrite, exists } from '../services/filesystem'
 import { networkInfo } from '../services/network'
 import { invariant } from '../utils/errors'
 import { confirm, openDialog, saveDialog } from './dialogs'
+import { confirmServerStop } from './server-stop'
 
 const MAX_INI_BYTES = 2 * 1024 ** 2
 
@@ -52,14 +53,9 @@ function serverHandlers(
 > {
   return {
     'server.start': () => core.start(),
-    'server.stop': () => core.server.stop(),
+    'server.stop': () => confirmServerStop(core.server),
     'server.restart': () => core.server.restart(),
-    'server.forceStop': async () => {
-      const message =
-        'Принудительно завершить сервер? Несохранённый прогресс может быть потерян. Сначала сохраните мир через администратора в игре.'
-
-      if (await confirm(message)) await core.server.forceStop()
-    },
+    'server.forceStop': () => confirmServerStop(core.server),
     'server.getStatus': () => core.server.state,
   }
 }

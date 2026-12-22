@@ -50,11 +50,7 @@ export function inside(root: string, relative: string): string {
   const base = path.resolve(root)
   const result = path.resolve(base, ...parts)
 
-  invariant(
-    result.startsWith(base + path.sep),
-    'UNSAFE_PATH',
-    'Path escapes directory.',
-  )
+  invariant(result.startsWith(base + path.sep), 'UNSAFE_PATH', 'Path escapes directory.')
 
   return result
 }

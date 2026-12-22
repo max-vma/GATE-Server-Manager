@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { DirectorySelection,InstallationInfo, InstallProgress } from './schema'
+import type { DirectorySelection, InstallationInfo, InstallProgress } from './schema'
 
 export const inputs = {
   'installation.selectDirectory': z.undefined(),

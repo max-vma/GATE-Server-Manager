@@ -17,6 +17,7 @@ import log from 'electron-log/main'
 import type { Events } from '../shared/contracts'
 import { Application } from './application'
 import { registerIpc } from './ipc'
+import { confirmServerStop } from './ipc/server-stop'
 import {
   configureSession,
   isTrustedUrl,
@@ -79,12 +80,13 @@ function updateTray(): void {
     },
     {
       label: 'Остановить сервер',
-      enabled: current.server.active,
-      click: () => run(() => current.server.stop()),
+      enabled: current.server.active && !current.lock.busy,
+      click: () =>
+        run(() => current.lock.run('Остановка', () => confirmServerStop(current.server))),
     },
     {
       label: 'Перезапустить сервер',
-      enabled: current.server.active,
+      enabled: false,
       click: () => run(() => current.lock.run('Перезапуск', () => current.server.restart())),
     },
     { label: 'Открыть консоль', click: () => show('/console') },
@@ -103,9 +105,9 @@ async function confirmLeaveActiveServer(current: Application): Promise<boolean> 
   const answer = await dialog.showMessageBox({
     type: 'question',
     title: 'Сервер работает',
-    message: 'Команда безопасной остановки с сохранением не подтверждена.',
+    message: 'Остановка с гарантированным сохранением не подтверждена.',
     detail:
-      'В трее управление продолжит работать. При выходе сервер остаётся запущен, плановые копии и автоперезапуск прекращаются. При следующем запуске приложение проверит идентичность процесса.',
+      'Сначала выполните Force World Save в игре (ESC → Player Management → Admin). В трее управление продолжит работать. При выходе сервер остаётся запущен, плановые копии и автоперезапуск прекращаются. При следующем запуске приложение проверит идентичность процесса.',
     buttons,
     cancelId: 0,
     defaultId: 1,

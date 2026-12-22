@@ -66,7 +66,7 @@ export class WindowsProcessDriver implements ProcessDriver {
         shell: false,
         detached: true,
         stdio: 'ignore',
-        windowsHide: false,
+        windowsHide: true,
       })
 
       child.once('error', reject)

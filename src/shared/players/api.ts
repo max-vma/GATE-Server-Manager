@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { AdminDocument,PlayersInfo } from './schema'
+import type { AdminDocument, PlayersInfo } from './schema'
 
 export const inputs = {
   'players.get': z.undefined(),

@@ -8,11 +8,7 @@ export class ConfigurationService {
 
   private admins: AdminFileService
 
-  constructor(
-    root: () => string,
-    world: () => string,
-    requireStopped: () => void,
-  ) {
+  constructor(root: () => string, world: () => string, requireStopped: () => void) {
     this.sandbox = new SandboxFileService(root, world, requireStopped)
     this.admins = new AdminFileService(root, requireStopped)
   }

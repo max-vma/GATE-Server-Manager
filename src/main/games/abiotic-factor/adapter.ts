@@ -19,7 +19,6 @@ export const abiotic: GameAdapter = {
   worlds: (root) => path.join(root, 'AbioticFactor', 'Saved', 'SaveGames', 'Server', 'Worlds'),
   args: (c, redact = false) => [
     '-log',
-    '-newconsole',
     '-useperfthreads',
     `-SteamServerName=${c.name}`,
     `-MaxServerPlayers=${c.maxPlayers}`,

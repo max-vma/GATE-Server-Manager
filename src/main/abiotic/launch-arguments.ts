@@ -3,7 +3,6 @@ import type { ServerConfig } from '../../shared/server/config'
 export function buildLaunchArgs(config: ServerConfig, redact = false): string[] {
   return [
     '-log',
-    '-newconsole',
     '-useperfthreads',
     `-SteamServerName=${config.name}`,
     `-MaxServerPlayers=${config.maxPlayers}`,

@@ -52,26 +52,28 @@ src/
 
 ## Правила зависимостей
 
-| Источник | Может импортировать | Не может импортировать |
-|---|---|---|
-| `shared/*` | Только `shared/*`, чистый TS/Zod | `main`, `renderer`, `preload`, `electron`, `node:*` |
-| `main/*` | `shared/*`, `main/*` (внутри), Node/Electron | `renderer`, `preload`, React |
-| `preload/*` | `shared/*` | `main`, `renderer`, Node/Electron (кроме `contextBridge`, `ipcRenderer`) |
-| `renderer/*` | `shared/*`, `renderer/*` | `main`, `preload`, `electron`, `node:*` |
-| `main/infra/*` | `shared/*`, Node | `main/*` бизнес-модули (кроме явных вызовов) |
-| `main/app/use-cases/*` | `main/*` доменные модули через их `index.ts` | Внутренности модулей |
+| Источник               | Может импортировать                          | Не может импортировать                                                   |
+| ---------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| `shared/*`             | Только `shared/*`, чистый TS/Zod             | `main`, `renderer`, `preload`, `electron`, `node:*`                      |
+| `main/*`               | `shared/*`, `main/*` (внутри), Node/Electron | `renderer`, `preload`, React                                             |
+| `preload/*`            | `shared/*`                                   | `main`, `renderer`, Node/Electron (кроме `contextBridge`, `ipcRenderer`) |
+| `renderer/*`           | `shared/*`, `renderer/*`                     | `main`, `preload`, `electron`, `node:*`                                  |
+| `main/infra/*`         | `shared/*`, Node                             | `main/*` бизнес-модули (кроме явных вызовов)                             |
+| `main/app/use-cases/*` | `main/*` доменные модули через их `index.ts` | Внутренности модулей                                                     |
 
 **Публичная граница модуля** — только `index.ts`. Другие модули не импортируют внутренние файлы.
 
 ## Доменные модели и контракты
 
 ### Принцип: Zod-схема = единственный источник истины
+
 - TypeScript-тип выводится: `export type ServerConfig = z.infer<typeof serverConfigSchema>`
 - Не пишем ручной `interface` рядом со схемой.
 - Значения по умолчанию — в `.default(...)` внутри схемы.
 - Константы (таймауты, лимиты) — в `constants.ts` модуля, только если используются в нескольких файлах модуля.
 
 ### Структура домена в `shared/<domain>/`
+
 ```
 shared/<domain>/
   schema.ts       # Zod-схемы + выведенные типы + defaults
@@ -80,6 +82,7 @@ shared/<domain>/
 ```
 
 ### Реестр IPC (единый источник)
+
 - Один файл/модуль описывает все операции, запросы, события по доменам.
 - Из него генерируются:
   - Схемы входа/выхода для валидации.
@@ -90,6 +93,7 @@ shared/<domain>/
 ## Процесс сервера — XState-автомат
 
 ### Состояния
+
 ```
 stopped ──start──▶ starting ──process_spawned──▶ starting (ready=false)
                                                       │
@@ -112,6 +116,7 @@ stopped ──start──▶ starting ──process_spawned──▶ starting (r
 ```
 
 ### События (входы автомата)
+
 - `START` (automatic?: boolean)
 - `PROCESS_SPAWNED` (pid, identity)
 - `QUERY_READY`
@@ -122,6 +127,7 @@ stopped ──start──▶ starting ──process_spawned──▶ starting (r
 - `IDENTITY_LOST`
 
 ### Действия (side effects)
+
 - `spawnProcess(config)` → возвращает pid
 - `terminateProcess(identity)` → force kill
 - `emitStatus(state)` → событие `server.status`
@@ -129,13 +135,16 @@ stopped ──start──▶ starting ──process_spawned──▶ starting (r
 - `persistIdentity(record)` / `clearIdentity(record)`
 
 ### Guards
+
 - `canStart` = статус `stopped` и нет внешнего процесса
 - `canStop` = статус `running`/`starting` и идентичность подтверждена
 - `canForceStop` = идентичность подтверждена
 - `shouldAutoRestart` = `autoRestart` включён, остановка не ручная, `attempt < maxAttempts`
 
 ### Владелец состояния
+
 Только модуль `server` (автомат) меняет состояние процесса.
+
 - `MonitoringService` только сообщает факты (`queryReady`/`queryFailed`), не вызывает `setState`.
 - `Installation` не выставляет `installing`/`updating` как статус процесса — это отдельная операция.
 
@@ -144,6 +153,7 @@ stopped ──start──▶ starting ──process_spawned──▶ starting (r
 Расположение: `main/app/use-cases/*.ts`
 
 Примеры:
+
 - `startServer.ts` — проверка портов, updateBeforeStart, запуск автомата.
 - `stopServer.ts` — graceful/force, координация с диалогом подтверждения.
 - `installServer.ts` — ensureStopped, backup, steamcmd, commit.
@@ -152,6 +162,7 @@ stopped ──start──▶ starting ──process_spawned──▶ starting (r
 - `restoreBackup.ts` — ensureStopped, pre-restore backup, staging, swap.
 
 Правила:
+
 - Сценарий принимает явные параметры, валидирует их, вызывает доменные модули через их публичный API (`index.ts`).
 - Диалоги/подтверждения — на границе (IPC handler / tray), не внутри сценария.
 - IPC/трей/автозапуск/планировщик вызывают одни и те же сценарии.
@@ -168,6 +179,7 @@ stopped ──start──▶ starting ──process_spawned──▶ starting (r
 ## IPC и Preload
 
 ### Реестр (единый источник)
+
 ```ts
 // shared/ipc/registry.ts (примерная структура)
 export const ipcRegistry = {
@@ -184,9 +196,11 @@ export const ipcRegistry = {
 ```
 
 ### Preload
+
 Строит `window.api` автоматически из реестра. Ручного дублирования методов нет.
 
 ### Транспорт (main/ipc/)
+
 - Проверка отправителя (`senderFrame`, URL, `contextIsolation`, `sandbox`).
 - Валидация входа через схему реестра.
 - Вызов сценария (для команд) или доменного запроса (для чтений).
@@ -197,6 +211,7 @@ export const ipcRegistry = {
 ## Renderer — Features + TanStack Query
 
 ### Структура `features/<domain>/`
+
 ```
 features/<domain>/
   api.ts           # Хуки useXxx, ключи запросов, инвалидация по событиям
@@ -205,11 +220,13 @@ features/<domain>/
 ```
 
 ### Данные
+
 - **TanStack Query**: серверные данные (config, worlds, backups, metrics, players, network, installation info).
 - **События main** (`onStatusChange`, `onLog`, `onProgress`, `onMetrics`) → инвалидация/обновление конкретных запросов, не перезагрузка всего `snapshot`.
 - **Zustand**: только локальное UI-состояние (модальные окна, вкладки, фокус, `dirty` конкретной формы).
 
 ### Навигация и dirty
+
 - `useDirty(formKey)` — флаг грязности привязан к форме/маршруту.
 - Блокировка ухода с маршрута при `dirty` — через `useEffect` + `beforeunload` / `NavLink.onClick`.
 - Нет глобального `dirty` для всего приложения.
@@ -226,6 +243,7 @@ features/<domain>/
 ## Инфраструктура (main/infra/)
 
 Конкретные функции, не абстракции:
+
 - `filesystem.ts` — `exists`, `walk`, `atomicWrite`, `rejectLinks`, `inside`, `diskFree`, `writable`.
 - `archives.ts` — `createArchive`, `extractArchive`, `copyArchive` (streaming, CRC, лимиты).
 - `ini.ts` — `readIni`, `saveIni`, `patchIni`, `readSection`, `revision` (сохраняет неизвестные ключи/комментарии).
@@ -235,6 +253,7 @@ features/<domain>/
 ## Abiotic Factor (main/abiotic/)
 
 Единое место знаний об игре:
+
 - `constants.ts` — `APP_ID = '2857200'`, `STEAMCMD_URL`, порты, лимиты игроков.
 - `paths.ts` — функции: `executable(root)`, `saved(root)`, `worlds(root)`, `logs(root)`, `sandboxFile(root, world)`, `adminFile(root)`.
 - `launch-arguments.ts` — `buildArgs(config, redact?)` → `string[]`.

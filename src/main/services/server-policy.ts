@@ -7,7 +7,7 @@ export const RESTART_MAX_MS = 120000
 export const SPAWN_GRACE_MS = 15000
 export const CREATION_SKEW_MS = 2000
 export const GRACEFUL_UNCONFIRMED_MESSAGE =
-  'Команда остановки с гарантированным сохранением не подтверждена. Сохраните мир через администратора в игре. Принудительное завершение доступно отдельным действием.'
+  'Мягкая остановка не подтверждена. Сначала выполните Force World Save в игре (ESC → Player Management → Admin). Затем используйте «Принудительно завершить» в аварийном блоке на панели обзора. Несохранённый прогресс может быть потерян.'
 
 export const STOPPED_STATE: Partial<ServerState> = {
   status: 'stopped',

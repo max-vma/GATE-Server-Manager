@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { isServerActive, type ServerState } from '../../shared/types'
 import { abiotic } from '../games/abiotic-factor/adapter'
-import { AppError, errorMessage, invariant } from '../utils/errors'
+import { AppError, invariant } from '../utils/errors'
 import { atomicWrite, exists } from './filesystem'
 import type { LogService } from './logging'
 import type { ProcessDriver, ProcessIdentity } from './process-driver'
@@ -20,6 +20,7 @@ import {
   STOPPED_STATE,
 } from './server-policy'
 import { recoverProcess } from './server-recovery'
+import { createRestartScheduler } from './server-restart'
 import type { SettingsService } from './settings'
 
 export { restartDelay, sameProcess }
@@ -39,7 +40,7 @@ export class ServerProcessService {
 
   private record: string
 
-  private restartTimer?: NodeJS.Timeout
+  private restartScheduler: ReturnType<typeof createRestartScheduler>
 
   restartAction?: () => Promise<void>
 
@@ -50,6 +51,12 @@ export class ServerProcessService {
     private emit: (state: ServerState) => void,
   ) {
     this.record = path.join(settings.root, 'process.json')
+    this.restartScheduler = createRestartScheduler(
+      settings,
+      logs,
+      () => this.restartAction?.() ?? Promise.resolve(),
+      (state) => this.setState(state),
+    )
   }
 
   get active(): boolean {
@@ -95,7 +102,7 @@ export class ServerProcessService {
   }
 
   async initialize(): Promise<void> {
-    this.clearRestartTimer()
+    this.restartScheduler.clearRestartTimer()
     const root = this.settings.data.directory
 
     if (!root || !(await exists(abiotic.executable(root)))) {
@@ -224,7 +231,7 @@ export class ServerProcessService {
     await fs.rm(this.record, { force: true })
     this.setState(exit.state)
     this.logs.add(exit.text, 'app', exit.level)
-    if (!manual) this.scheduleRestart()
+    if (!manual) this.restartScheduler.scheduleRestart(this.state, this.active)
   }
 
   markReady(ready: boolean): void {
@@ -242,7 +249,7 @@ export class ServerProcessService {
   }
 
   async forceStop(): Promise<void> {
-    this.clearRestartTimer()
+    this.restartScheduler.clearRestartTimer()
     invariant(
       this.identity,
       'IDENTITY_UNCONFIRMED',
@@ -267,42 +274,7 @@ export class ServerProcessService {
     }
   }
 
-  private clearRestartTimer(): void {
-    if (!this.restartTimer) return
-    clearTimeout(this.restartTimer)
-    this.restartTimer = undefined
-  }
-
-  private scheduleRestart(): void {
-    const prefs = this.settings.data.settings
-    const action = this.restartAction
-
-    if (!prefs.autoRestart || !action) return
-    const delay = restartDelay(this.state.restartAttempt, prefs.restartAttempts)
-
-    if (delay === null) {
-      this.logs.add('Лимит автоматических перезапусков исчерпан.', 'app', 'WARNING')
-
-      return
-    }
-
-    this.setState({ restartAttempt: this.state.restartAttempt + 1 })
-    this.logs.add(
-      `Повторный запуск через ${delay / 1000} с. Попытка ${this.state.restartAttempt}.`,
-      'app',
-      'SYSTEM',
-    )
-    this.restartTimer = setTimeout(() => {
-      this.restartTimer = undefined
-      if (!this.settings.data.settings.autoRestart || this.active) return
-      void action().catch((error: unknown) => {
-        this.logs.add(errorMessage(error, String(error)), 'app', 'ERROR')
-        this.scheduleRestart()
-      })
-    }, delay)
-  }
-
   dispose(): void {
-    this.clearRestartTimer()
+    this.restartScheduler.dispose()
   }
 }

@@ -162,7 +162,7 @@ export function EmergencyPanel(): React.JSX.Element {
       </summary>
       <Notice danger>
         {t(
-          'Принудительное завершение не гарантирует сохранение мира. Сначала сохраните прогресс в игре.',
+          'Принудительное завершение (Process.Kill) не гарантирует сохранение мира. Сначала выполните Force World Save в игре (ESC → Player Management → Admin).',
         )}
         <Button
           variant="danger"

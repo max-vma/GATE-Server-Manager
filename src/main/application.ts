@@ -5,7 +5,7 @@ import { app, shell } from 'electron'
 
 import type { Events } from '../shared/contracts'
 import type { AppInfo, DirectorySelection, InstallationInfo } from '../shared/types'
-import { executable,saved } from './abiotic'
+import { executable, saved } from './abiotic'
 import { BackupService } from './backups'
 import { ConfigurationService } from './configuration'
 import { confirmNonEmptyDirectory, pickDirectory, protectedRoots } from './directories'
@@ -185,11 +185,7 @@ export class Application {
   }
 
   checkDirectory(directory: string): void {
-    invariant(
-      !isDriveRoot(directory),
-      'UNSAFE_DIRECTORY',
-      'Select a folder, not a drive root.',
-    )
+    invariant(!isDriveRoot(directory), 'UNSAFE_DIRECTORY', 'Select a folder, not a drive root.')
 
     for (const root of protectedRoots(this.settings.root)) {
       invariant(

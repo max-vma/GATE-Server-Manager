@@ -109,9 +109,9 @@ function LaunchPreview({ config }: { config: Partial<ServerConfig> }): React.JSX
     <div className="code-preview">
       <span className="micro">{t('Предпросмотр запуска')}</span>
       <code>
-        -log -newconsole -useperfthreads -SteamServerName=&quot;{config.name}&quot;
-        -MaxServerPlayers={config.maxPlayers} -PORT={config.port} -QueryPort={config.queryPort}{' '}
-        -WorldSaveName=&quot;{config.world}&quot;
+        -log -useperfthreads -SteamServerName=&quot;{config.name}&quot; -MaxServerPlayers=
+        {config.maxPlayers} -PORT={config.port} -QueryPort={config.queryPort} -WorldSaveName=&quot;
+        {config.world}&quot;
         {config.password ? ' -ServerPassword=••••••••' : ''}
         {config.lanOnly ? ' -LANOnly' : ''}
       </code>
