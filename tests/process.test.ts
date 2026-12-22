@@ -1,0 +1,63 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { spawn, type ChildProcess } from 'node:child_process'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import { ServerProcessService } from '../src/main/services/server'
+import { SettingsService } from '../src/main/services/settings'
+import { LogService } from '../src/main/services/logging'
+import type { ProcessDriver, ProcessIdentity } from '../src/main/services/process-driver'
+import { abiotic } from '../src/main/games/abiotic-factor/adapter'
+import { atomicWrite } from '../src/main/services/filesystem'
+vi.mock('electron-log/main', () => ({ default: { info: vi.fn() } }))
+let temp: string
+let logger: LogService
+let server: ServerProcessService
+let driver: ControlledDriver
+class ControlledDriver implements ProcessDriver {
+  child?: ChildProcess
+  identity?: ProcessIdentity
+  ended = false
+  async launch(root: string): Promise<number> {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', shell: false, windowsHide: true })
+    this.child = child; this.ended = false
+    child.on('exit', () => { this.ended = true })
+    await new Promise<void>((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject) })
+    this.identity = { pid: child.pid!, executable: abiotic.executable(root), created: new Date().toISOString(), cpuSeconds: 0, memory: 12345 }
+    return child.pid!
+  }
+  async inspect(): Promise<ProcessIdentity[]> { return this.identity && !this.ended ? [this.identity] : [] }
+  async terminate(identity: ProcessIdentity): Promise<void> { if (this.identity?.pid !== identity.pid || this.identity.created !== identity.created) throw new Error('identity changed'); await this.crash() }
+  async crash(): Promise<void> { const child = this.child; if (!child || this.ended) return; const exited = new Promise<void>((resolve) => child.once('exit', () => resolve())); child.kill(); await exited }
+}
+beforeEach(async () => {
+  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gate-process-'))
+  const settings = new SettingsService(path.join(temp, 'prefs'), { isAvailable: async () => false, encrypt: async () => { throw new Error('unavailable') }, decrypt: async () => '' })
+  await settings.commit({ ...settings.data, directory: path.join(temp, 'server') })
+  await atomicWrite(abiotic.executable(settings.data.directory!), 'fixture: never executed')
+  logger = new LogService(() => {}); driver = new ControlledDriver(); server = new ServerProcessService(settings, driver, logger, () => {}); await server.initialize()
+})
+afterEach(async () => { server.dispose(); logger.dispose(); await driver.crash(); await fs.rm(temp, { recursive: true, force: true }) })
+describe('real controlled child lifecycle', () => {
+  it('does not equate spawn with readiness, prevents double start, persists identity', async () => {
+    expect(server.state.status).toBe('stopped')
+    await server.start(); expect(server.state.status).toBe('starting'); expect(server.state.ready).toBe(false)
+    await expect(server.start()).rejects.toThrow('остановите')
+    const identity = await server.inspect(); expect(identity?.pid).toBe(driver.child!.pid)
+    expect(JSON.parse(await fs.readFile(path.join(temp, 'prefs', 'process.json'), 'utf8')).pid).toBe(identity!.pid)
+    server.markReady(true); expect(server.state.status).toBe('running')
+    await expect(server.stop()).rejects.toThrow('не подтверждена')
+    await server.forceStop(); expect(server.state.status).toBe('stopped')
+  })
+  it('detects an unexpected process exit', async () => {
+    await server.start(); await server.inspect(); await driver.crash(); await server.inspect()
+    expect(server.state.status).toBe('crashed'); expect(server.state.pid).toBeUndefined()
+    expect(logger.lines.some((line) => line.level === 'ERROR')).toBe(true)
+  })
+  it('refuses to terminate a reused PID', async () => {
+    await server.start(); await server.inspect()
+    driver.identity = { ...driver.identity!, created: '2099-01-01T00:00:00.000Z' }
+    await expect(server.forceStop()).rejects.toThrow('изменился')
+    expect(driver.ended).toBe(false)
+  })
+})
