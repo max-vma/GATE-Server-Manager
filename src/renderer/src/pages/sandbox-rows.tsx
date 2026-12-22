@@ -72,35 +72,6 @@ interface SandboxRowProps {
   onUpdate: (updater: (previous: SandboxValues) => SandboxValues) => void
 }
 
-function ValueHint({
-  option,
-  original,
-  value,
-  modified,
-}: {
-  option: SandboxOption
-  original: number | boolean
-  value: number | boolean
-  modified: boolean
-}): React.JSX.Element {
-  const { t } = useTranslation()
-
-  return (
-    <small>
-      {t('По умолчанию')}: <span className="mono">{String(option.defaultValue)}</span>
-      {modified ? (
-        <>
-          {' '}
-          · {t('Изменено')}:{' '}
-          <span className="mono">
-            {String(original)} → {String(value)}
-          </span>
-        </>
-      ) : null}
-    </small>
-  )
-}
-
 function SandboxRow({
   option,
   stored,
@@ -113,6 +84,7 @@ function SandboxRow({
   const modified = changed !== undefined
   const value = changed ?? original
   const label = rowLabel(option, i18n.language)
+  const description = i18n.language === 'en' ? label : option.description
 
   function change(next: number | boolean): void {
     onUpdate((previous) => {
@@ -128,13 +100,16 @@ function SandboxRow({
   return (
     <div className={`sandbox-row ${modified ? 'modified' : ''}`}>
       <div className="sandbox-label">
-        <label htmlFor={option.key}>
+        <label htmlFor={option.key} title={option.key}>
           {label}
-          {modified ? <span className="changed-dot" /> : null}
+          {modified ? (
+            <span
+              className="changed-dot"
+              title={`${t('Изменено')}: ${String(original)} → ${String(value)}`}
+            />
+          ) : null}
         </label>
-        <code>{option.key}</code>
-        <p>{i18n.language === 'en' ? label : option.description}</p>
-        <ValueHint option={option} original={original} value={value} modified={modified} />
+        {description !== label ? <span title={description}>{description}</span> : null}
       </div>
       <div className="sandbox-input">
         <SandboxInput
@@ -149,6 +124,7 @@ function SandboxRow({
           size="icon"
           disabled={active}
           aria-label={`${t('Сбросить')} ${label}`}
+          title={`${t('По умолчанию')}: ${String(option.defaultValue)}`}
           onClick={() => change(option.defaultValue)}
         >
           <RotateCcw size={14} />
