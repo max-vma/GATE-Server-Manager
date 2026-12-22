@@ -34,7 +34,6 @@ function ConsoleHeader({
     <PageTitle
       eyebrow="OPERATIONS / LIVE LOG"
       title={t('Консоль')}
-      description={t('Файлы Unreal и события приложения. Последние 5 000 строк в памяти.')}
       actions={
         <>
           <Button

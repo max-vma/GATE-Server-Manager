@@ -2,12 +2,14 @@ import { Copy, Play, RotateCw, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { isServerActive, type Snapshot } from '../../../shared/types'
+import { isServerActive, type NetworkInfo, type Snapshot } from '../../../shared/types'
 import { Status } from '../components/common'
 import { Button } from '../components/ui/button'
 import { Tooltip } from '../components/ui/tooltip'
 import { useSnapshot } from '../hooks/use-snapshot'
+import { lanAddress, mappedExternalAddress } from '../lib/network-addresses'
 import { perform, useAppStore } from '../stores/app'
+import { ServerGlyph } from './dashboard-glyph'
 
 function ServerControls(): React.JSX.Element {
   const snapshot = useSnapshot()
@@ -64,20 +66,44 @@ function ServerControls(): React.JSX.Element {
 function ServerIdentity({ snapshot }: { snapshot: Snapshot }): React.JSX.Element {
   return (
     <div className="server-identity">
-      <div className="server-glyph">
-        <div />
-        <div />
-        <div />
-      </div>
+      <ServerGlyph status={snapshot.server.status} />
       <div>
         <div className="eyebrow">ABIOTIC FACTOR / DEDICATED SERVER</div>
         <h2>{snapshot.config.name}</h2>
         <div className="row">
           <Status status={snapshot.server.status} />
-          <span className="muted mono">
-            {snapshot.server.pid ? `PID ${snapshot.server.pid}` : 'WINDOWS / X64'}
-          </span>
         </div>
+      </div>
+    </div>
+  )
+}
+
+function CopyableAddress({
+  label,
+  address,
+}: {
+  label: string
+  address: string
+}): React.JSX.Element {
+  const { t } = useTranslation()
+
+  return (
+    <div className="server-address">
+      <span className="muted small">{label}</span>
+      <div className="row">
+        <code>{address}</code>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t('Копировать {{label}}', { label })}
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(address)
+              .then(() => toast.success(t('Адрес скопирован')))
+          }}
+        >
+          <Copy size={13} />
+        </Button>
       </div>
     </div>
   )
@@ -85,14 +111,15 @@ function ServerIdentity({ snapshot }: { snapshot: Snapshot }): React.JSX.Element
 
 function ServerDetailGrid({
   snapshot,
-  address,
-  onCopy,
+  network,
 }: {
   snapshot: Snapshot
-  address: string
-  onCopy: () => void
+  network: NetworkInfo | null
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const port = network?.gamePort ?? snapshot.config.port
+  const localNetwork = network ? lanAddress(network.addresses) : undefined
+  const externalIP = mappedExternalAddress(network)
 
   return (
     <div className="server-detail-grid">
@@ -101,38 +128,40 @@ function ServerDetailGrid({
         <strong>{snapshot.config.world}</strong>
       </div>
       <div>
-        <span>{t('Локальный адрес')}</span>
-        <div className="row">
-          <code>{address}</code>
-          <Button variant="ghost" size="icon" aria-label={t('Копировать')} onClick={onCopy}>
-            <Copy size={13} />
-          </Button>
+        <CopyableAddress label={t('Этот компьютер')} address={`127.0.0.1:${port}`} />
+      </div>
+
+      {localNetwork ? (
+        <div>
+          <CopyableAddress label={t('Локальная сеть')} address={`${localNetwork}:${port}`} />
         </div>
-      </div>
-      <div>
-        <span>QUERY / UDP</span>
-        <strong className="mono">{snapshot.config.queryPort}</strong>
-      </div>
+      ) : (
+        <span className="muted small">
+          {network ? t('Сетевые интерфейсы не обнаружены.') : t('Определяем адрес…')}
+        </span>
+      )}
+
+      {externalIP ? (
+        <div>
+          <CopyableAddress label={t('Внешний адрес роутера')} address={`${externalIP}:${port}`} />
+        </div>
+      ) : null}
     </div>
   )
 }
 
-export function ServerHero({ snapshot }: { snapshot: Snapshot }): React.JSX.Element {
-  const { t } = useTranslation()
-  const address = `127.0.0.1:${snapshot.config.port}`
-
-  const copyAddress = (): void => {
-    void navigator.clipboard.writeText(address).then(() => toast.success(t('Адрес скопирован')))
-  }
-
+export function ServerHero({
+  snapshot,
+  network,
+}: {
+  snapshot: Snapshot
+  network: NetworkInfo | null
+}): React.JSX.Element {
   return (
     <section className="server-hero">
       <ServerIdentity snapshot={snapshot} />
-      <ServerDetailGrid snapshot={snapshot} address={address} onCopy={copyAddress} />
+      <ServerDetailGrid snapshot={snapshot} network={network} />
       <div className="server-bottom">
-        <span className="muted">
-          {snapshot.server.message ?? t('Управление локальным экземпляром сервера')}
-        </span>
         <ServerControls />
       </div>
     </section>

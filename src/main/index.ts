@@ -107,7 +107,7 @@ async function confirmLeaveActiveServer(current: Application): Promise<boolean> 
     title: 'Сервер работает',
     message: 'Остановка с гарантированным сохранением не подтверждена.',
     detail:
-      'Сначала выполните Force World Save в игре (ESC → Player Management → Admin). В трее управление продолжит работать. При выходе сервер остаётся запущен, плановые копии и автоперезапуск прекращаются. При следующем запуске приложение проверит идентичность процесса.',
+      'Сначала выполните Force World Save в игре (ESC → Player Management → Admin). В трее управление продолжит работать. При выходе сервер остаётся запущен, плановые копии, автоперезапуск и продление UPnP прекращаются; автоматический проброс портов истечёт. При следующем запуске приложение проверит идентичность процесса.',
     buttons,
     cancelId: 0,
     defaultId: 1,
@@ -169,7 +169,6 @@ function createTray(): Tray {
 
   instance.setToolTip(APP_TITLE)
   instance.on('double-click', () => show())
-  updateTray()
 
   return instance
 }
@@ -227,6 +226,7 @@ async function bootstrap(): Promise<void> {
     (url) => isTrustedUrl(url, devUrl),
   )
   tray = createTray()
+  updateTray()
   mainWindow.once('ready-to-show', () => show())
   await mainWindow.loadURL(devUrl ?? 'gate://app/index.html')
   logRecoveredSettings(current)

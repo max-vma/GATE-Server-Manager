@@ -1,4 +1,4 @@
-import { Activity, CircleHelp, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -37,23 +37,6 @@ export function BootScreen(): React.JSX.Element {
         {t('Повторить')}
       </Button>
       <ErrorDialog />
-    </div>
-  )
-}
-
-function ActiveServer({ snapshot }: { snapshot: Snapshot }): React.JSX.Element {
-  const { t } = useTranslation()
-
-  return (
-    <div className="active-server">
-      <span className="micro">{t('ЛОКАЛЬНЫЙ УЗЕЛ')}</span>
-      <div>
-        <i className={`tiny-dot ${snapshot.server.ready ? 'online' : ''}`} />
-        <strong>
-          {snapshot.installation.directory ? snapshot.config.name : t('Нет подключённого сервера')}
-        </strong>
-      </div>
-      <span className="mono micro">ABIOTIC FACTOR</span>
     </div>
   )
 }
@@ -105,10 +88,7 @@ function SidebarFooter({ snapshot }: { snapshot: Snapshot }): React.JSX.Element 
     <div className="sidebar-bottom">
       <div className="row between">
         <span className="mono">v{snapshot.app.version}</span>
-        <CircleHelp size={14} />
       </div>
-      <Status status={snapshot.server.status} />
-      <span className="sidebar-footnote">LOCAL CONTROL. NO CLOUD.</span>
     </div>
   )
 }
@@ -133,7 +113,6 @@ export function Sidebar({
           <span>SERVER MANAGER</span>
         </div>
       </div>
-      <ActiveServer snapshot={snapshot} />
       <SidebarNav dirty={dirty} onNavigate={onNavigate} />
       <SidebarFooter snapshot={snapshot} />
     </aside>
@@ -159,9 +138,6 @@ export function Topbar({
       </div>
       <div className="topbar-right">
         {busy > 0 ? <LoaderCircle size={14} className="spin accent" /> : null}
-        <span className="micro">
-          <Activity size={13} /> LOCAL SESSION
-        </span>
         <div className="topbar-divider" />
         <Status status={snapshot.server.status} />
       </div>

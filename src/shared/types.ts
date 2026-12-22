@@ -106,6 +106,10 @@ export interface NetworkInfo {
   queryPort: number
   conflicts: number[]
   checkedAt: string
+  externalIP?: string
+  upnpStatus?: 'upnp' | 'checking' | 'failed' | 'none'
+  mappedPorts?: number[]
+  upnpMessage?: string
 }
 export interface AppInfo {
   version: string

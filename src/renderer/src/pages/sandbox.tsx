@@ -140,7 +140,6 @@ function SandboxEditor(): React.JSX.Element {
       <SandboxContent
         data={model.data}
         loading={model.loading}
-        raw={model.raw}
         options={model.options}
         active={model.active}
         changes={model.changes}
