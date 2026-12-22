@@ -1,10 +1,11 @@
-import { Copy, Network, RefreshCw } from 'lucide-react'
+import { AlertCircle, CheckCircle, Copy, Network, RefreshCw, WifiOff } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { NetworkInfo } from '../../../shared/types'
 import { Loading, Notice, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useResource } from '../hooks/use-resource'
+import { lanAddress, mappedExternalAddress } from '../lib/network-addresses'
 
 function NetworkHeader({ onReload }: { onReload: () => Promise<void> }): React.JSX.Element {
   const { t } = useTranslation()
@@ -29,6 +30,39 @@ function NetworkHeader({ onReload }: { onReload: () => Promise<void> }): React.J
   )
 }
 
+function AddressRow({
+  label,
+  address,
+  port,
+}: {
+  label: string
+  address: string
+  port: number
+}): React.JSX.Element {
+  const { t } = useTranslation()
+  const connection = `${address}:${port}`
+
+  return (
+    <div className="network-address">
+      <Network size={18} />
+      <div className="network-address-details">
+        <span className="muted small">{label}</span>
+        <code>{connection}</code>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t('Копировать {{label}}', { label })}
+        onClick={() => {
+          void navigator.clipboard.writeText(connection)
+        }}
+      >
+        <Copy size={15} />
+      </Button>
+    </div>
+  )
+}
+
 function AddressPanel({
   addresses,
   gamePort,
@@ -37,28 +71,13 @@ function AddressPanel({
   gamePort: number
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const localNetwork = lanAddress(addresses)
 
   return (
     <Panel title={t('Локальные IPv4-адреса')} label="NETWORK INTERFACES">
-      {addresses.length > 0 ? (
-        addresses.map((address) => (
-          <div className="network-address" key={address}>
-            <Network size={18} />
-            <code>
-              {address}:{gamePort}
-            </code>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t('Копировать')}
-              onClick={() => {
-                void navigator.clipboard.writeText(`${address}:${gamePort}`)
-              }}
-            >
-              <Copy size={15} />
-            </Button>
-          </div>
-        ))
+      <AddressRow label={t('Этот компьютер')} address="127.0.0.1" port={gamePort} />
+      {localNetwork ? (
+        <AddressRow label={t('Локальная сеть')} address={localNetwork} port={gamePort} />
       ) : (
         <p className="muted">{t('Сетевые интерфейсы не обнаружены.')}</p>
       )}
@@ -87,6 +106,47 @@ function PortsPanel({ data }: { data: NetworkInfo }): React.JSX.Element {
   )
 }
 
+function UpnpStatusPanel({ data }: { data: NetworkInfo }): React.JSX.Element {
+  const { t } = useTranslation()
+  const status = data.upnpStatus ?? 'none'
+  const externalIP = mappedExternalAddress(data)
+
+  const statusConfig = {
+    upnp: { label: t('Порты проброшены через UPnP'), icon: CheckCircle, color: 'success' },
+    checking: { label: t('Настройка UPnP…'), icon: RefreshCw, color: 'muted' },
+    failed: { label: t('Не удалось пробросить все порты'), icon: AlertCircle, color: 'accent' },
+    none: { label: t('Не проверялось'), icon: WifiOff, color: 'muted' },
+  }
+
+  const cfg = statusConfig[status]
+  const Icon = cfg.icon
+
+  return (
+    <Panel title={t('Внешний доступ (UPnP)')} label="PORT MAPPING">
+      <div className="preference-row">
+        <span>
+          <Icon size={16} className={cfg.color} />
+          <strong style={{ marginLeft: 8 }}>{cfg.label}</strong>
+        </span>
+      </div>
+      {externalIP ? (
+        <AddressRow label={t('Внешний адрес роутера')} address={externalIP} port={data.gamePort} />
+      ) : null}
+      {data.mappedPorts?.length ? (
+        <p>
+          {t('Проброшенные UDP-порты')}: {data.mappedPorts.join(', ')}
+        </p>
+      ) : null}
+      {data.upnpMessage ? <p className="muted small">{data.upnpMessage}</p> : null}
+      {status === 'none' ? (
+        <p className="muted small">
+          {t('UPnP включается при запуске сервера с выключенным LANOnly.')}
+        </p>
+      ) : null}
+    </Panel>
+  )
+}
+
 function NetworkContent({
   data,
   loading,
@@ -98,62 +158,30 @@ function NetworkContent({
   if (!data) return null
 
   return (
-    <div className="two-columns">
+    <div className="two-columns network-panels">
       <AddressPanel addresses={data.addresses} gamePort={data.gamePort} />
+      <UpnpStatusPanel data={data} />
       <PortsPanel data={data} />
     </div>
   )
 }
 
-function ConnectionGuide(): React.JSX.Element {
-  const { t } = useTranslation()
-
-  return (
-    <Panel title={t('Подключение друзей')}>
-      <ol className="instructions">
-        <li>
-          <strong>Windows Firewall</strong>
-          <p>
-            {t(
-              'Откройте «Брандмауэр Защитника Windows в режиме повышенной безопасности». Создайте разрешающее входящее правило UDP для выбранных игрового и Query-портов в используемом профиле сети. Ограничьте область адресов, если доступ нужен только из LAN.',
-            )}
-          </p>
-        </li>
-        <li>
-          <strong>{t('Маршрутизатор / NAT')}</strong>
-          <p>
-            {t(
-              'Закрепите локальный IPv4 сервера в DHCP роутера. Создайте перенаправление UDP игрового и Query-порта на этот адрес. Для режима LANOnly дополнительно используется порт 14001 в локальной сети.',
-            )}
-          </p>
-        </li>
-        <li>
-          <strong>CG-NAT</strong>
-          <p>
-            {t(
-              'При CG-NAT входящие подключения через обычный проброс портов могут быть недоступны. Уточните у провайдера возможность публичного IPv4. Адрес 127.0.0.1 подходит только для этого компьютера.',
-            )}
-          </p>
-        </li>
-      </ol>
-    </Panel>
-  )
-}
-
 export function NetworkPage(): React.JSX.Element {
-  const { data, loading, reload } = useResource(window.api.network.get)
+  const { data, loading, reload } = useResource(window.api.network.get, 5000)
   const { t } = useTranslation()
 
   return (
     <>
       <NetworkHeader onReload={reload} />
       <NetworkContent data={data} loading={loading} />
-      <Notice>
-        {t(
-          'Локально свободный порт не доказывает доступность из интернета. Внешние проверки и автоматическая настройка роутера не выполняются.',
-        )}
-      </Notice>
-      <ConnectionGuide />
+      {data && data.upnpStatus === 'failed' ? (
+        <Notice danger>
+          {t(
+            'Автоматическая настройка роутера (UPnP) не удалась. Пробросьте порты вручную: игровой {{gamePort}}/UDP и Query {{queryPort}}/UDP на локальный адрес сервера.',
+            { gamePort: data.gamePort, queryPort: data.queryPort },
+          )}
+        </Notice>
+      ) : null}
     </>
   )
 }

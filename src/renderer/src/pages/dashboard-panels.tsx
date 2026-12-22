@@ -1,13 +1,12 @@
-import { AlertTriangle, ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import type { LogLine, Metrics, Snapshot } from '../../../shared/types'
-import { Metric, Notice, Panel } from '../components/common'
+import { Metric, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useResource } from '../hooks/use-resource'
 import { bytes, date, duration, isNil } from '../lib/utils'
-import { perform } from '../stores/app'
 
 interface MetricView {
   value: string
@@ -122,58 +121,6 @@ function LatestBackupPanel(): React.JSX.Element {
         </Button>
       </div>
     </Panel>
-  )
-}
-
-export function EventsPanel({ logs }: { logs: LogLine[] }): React.JSX.Element {
-  const { t } = useTranslation()
-  const events = logs
-    .filter((line) => line.source === 'app')
-    .slice(-4)
-    .reverse()
-
-  return (
-    <Panel title={t('Последние события')} label="SYSTEM EVENTS">
-      {events.length > 0 ? (
-        <div className="events">
-          {events.map((line) => (
-            <div key={line.id}>
-              <i className={`event-dot log-${line.level}`} />
-              <span>{line.text}</span>
-              <time className="mono muted">{new Date(line.time).toLocaleTimeString()}</time>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="muted small">{t('Системных событий пока нет.')}</div>
-      )}
-    </Panel>
-  )
-}
-
-export function EmergencyPanel(): React.JSX.Element {
-  const { t } = useTranslation()
-
-  return (
-    <details className="danger-details">
-      <summary>
-        <AlertTriangle size={15} />
-        {t('Аварийное управление процессом')}
-      </summary>
-      <Notice danger>
-        {t(
-          'Принудительное завершение (Process.Kill) не гарантирует сохранение мира. Сначала выполните Force World Save в игре (ESC → Player Management → Admin).',
-        )}
-        <Button
-          variant="danger"
-          onClick={() => {
-            void perform(() => window.api.server.forceStop(true))
-          }}
-        >
-          {t('Принудительно завершить')}
-        </Button>
-      </Notice>
-    </details>
   )
 }
 

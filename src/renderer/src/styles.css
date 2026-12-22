@@ -556,6 +556,9 @@ small,
 .two-columns > * {
   min-width: 0;
 }
+.network-panels > :last-child {
+  grid-column: 1 / -1;
+}
 .notice {
   background: #e7a94b08;
   border: 1px solid #e7a94b28;
@@ -616,6 +619,8 @@ small,
   font-size: 9px;
 }
 .server-glyph {
+  --glyph-border: #b88c49;
+  --glyph-light: var(--accent);
   width: 52px;
   height: 55px;
   background: #e7a94b07;
@@ -627,7 +632,7 @@ small,
   gap: 5px;
 }
 .server-glyph > div {
-  border: 1px solid #b88c49;
+  border: 1px solid var(--glyph-border);
   height: 7px;
   position: relative;
 }
@@ -638,7 +643,21 @@ small,
   right: 3px;
   width: 2px;
   height: 2px;
-  background: var(--accent);
+  background: var(--glyph-light);
+}
+.server-glyph--starting {
+  --glyph-border: #f2c364;
+  --glyph-light: #ffd77d;
+  border-color: #e7a94b;
+  background: #e7a94b1e;
+  box-shadow: 0 0 14px #e7a94b30;
+}
+.server-glyph--running {
+  --glyph-border: var(--success);
+  --glyph-light: var(--success);
+  border-color: var(--success);
+  background: #56c99017;
+  box-shadow: 0 0 14px #56c99030;
 }
 .server-detail-grid {
   display: grid;
@@ -670,10 +689,17 @@ small,
   min-height: 23px;
   padding: 4px;
 }
+.server-detail-grid .server-address + .server-address {
+  margin-top: 10px;
+}
+.server-detail-grid .server-address > span {
+  display: block;
+  margin-bottom: 4px;
+}
 .server-bottom {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: end;
   gap: 20px;
   padding: 15px 23px;
   border-top: 1px solid #303a40;
@@ -1769,8 +1795,14 @@ td .button {
   color: #9ab1bf;
 }
 .network-address code {
-  flex: 1;
   font-size: 12px;
+}
+.network-address-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 .instructions {
   padding-left: 21px;

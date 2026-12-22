@@ -5,6 +5,7 @@ import { isServerActive, type ServerState } from '../../shared/types'
 import { executable, logs as logsPath } from '../abiotic'
 import { atomicWrite, exists } from '../infra/filesystem'
 import type { LogService } from '../logging'
+import { UPnPService } from '../network/upnp'
 import type { ProcessDriver, ProcessIdentity } from '../process-driver'
 import type { SettingsService } from '../settings'
 import { AppError, errorMessage, invariant } from '../utils/errors'
@@ -22,9 +23,9 @@ import {
 } from './policy'
 import { recoverProcess } from './recovery'
 
-export { restartDelay, sameProcess }
-
 export class ServerProcessService {
+  readonly upnpService = new UPnPService()
+
   state: ServerState = { status: 'not_installed', ready: false, restartAttempt: 0 }
 
   identity?: ProcessIdentity
@@ -113,6 +114,7 @@ export class ServerProcessService {
           launchConfig: recovered.launchConfig,
           message: 'Process recovered; awaiting Query response.',
         })
+        if (recovered.launchConfig) this.upnpService.start(recovered.launchConfig)
 
         return
       }
@@ -124,8 +126,7 @@ export class ServerProcessService {
       this.setState({
         status: 'unknown',
         ready: false,
-        message:
-          'External process of this installation detected. Stop it manually before managing.',
+        message: 'External server process detected. Stop it manually before managing.',
       })
 
       return
@@ -165,14 +166,13 @@ export class ServerProcessService {
       this.launchedPid = await this.driver.launch(this.root, config)
       this.logs.tail(path.join(logsPath(this.root), 'Logs'))
       this.logs.add('Server process started. Awaiting Query confirmation.', 'app', 'SYSTEM')
-      const launchConfig = launchConfigOf(config)
-
       this.setState({
         pid: this.launchedPid,
         startedAt: this.launchedAt,
-        launchConfig,
+        launchConfig: launchConfigOf(config),
         message: 'Process started; readiness not yet confirmed.',
       })
+      this.upnpService.start(config)
     } catch (error) {
       this.setState(startFailureState(previous))
       throw error
@@ -218,6 +218,7 @@ export class ServerProcessService {
 
     this.identity = undefined
     this.launchedPid = undefined
+    this.upnpService.stop()
     await fs.rm(this.record, { force: true })
     this.setState(exit.state)
     this.logs.add(exit.text, 'app', exit.level)
@@ -300,6 +301,7 @@ export class ServerProcessService {
   }
 
   dispose(): void {
+    this.upnpService.dispose()
     this.clearRestartTimer()
   }
 }

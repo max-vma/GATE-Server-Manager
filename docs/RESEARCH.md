@@ -53,3 +53,9 @@ Sandbox: файл `SandboxSettings.ini` в директории мира, сек
 Node 24.21.0, Windows x64. pnpm отсутствовал в PATH — используем `npx pnpm@12.30.1`, локальная конфигурация закрепляет версию.
 Electron 45.8.2, electron-vite 6.0.0, Vite 8.4.5: версии и peer dependencies проверены через npm registry. TypeScript выбирается в диапазоне <6.1, поддерживаемом typescript-eslint.
 [electron-vite](https://electron-vite.org/guide/) (web-страница ещё описывает v5), [Electron security](https://github.com/electron/electron/blob/main/docs/tutorial/security.md), [electron-builder NSIS](https://www.electron.build/nsis).
+
+## UPnP IGD — 2026-12-23
+
+- Используется [nat-upnp](https://github.com/indutny/node-nat-upnp) (`getMappings`, `portMapping`, `portUnmapping`, `externalIp`). Исходники установленной версии `node_modules/nat-upnp/lib/nat-upnp/client.js` подтверждают UDP-протокол, описание, TTL в секундах и признак `local` (совпадение адреса внутреннего хоста с обнаруженным адресом устройства). NAT-PMP библиотека не поддерживает; в интерфейсе его не обещаем.
+- Пробрасываются только игровой `port` и `queryPort` из конфигурации Abiotic Factor (основание — подтверждённые launch-параметры выше); `LANOnly` не пробрасывается. Аренда ограничена 120 с, продление каждые 60 с при работе приложения, удаление — только после проверки принадлежности правила. При выходе приложения без остановки сервера аренда истекает без продления.
+- Ответ UPnP подтверждает принятие правила роутером, но не входящее соединение через интернет, корректность Windows Firewall, публичность IPv4 или отсутствие CG-NAT. Реальный роутер/сервер не использовались; автоматические тесты работают с имитацией роутера.

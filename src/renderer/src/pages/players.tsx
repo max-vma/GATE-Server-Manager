@@ -9,7 +9,7 @@ import {
   type Player,
   type PlayersInfo,
 } from '../../../shared/types'
-import { Empty, Notice, PageTitle, Panel } from '../components/common'
+import { Empty, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useDirty } from '../hooks/use-dirty'
 import { useResource } from '../hooks/use-resource'
@@ -225,18 +225,12 @@ function AdminEditor(): React.JSX.Element {
 export function PlayersPage(): React.JSX.Element {
   const { data, reload } = useResource(window.api.players.get)
   const snapshot = useSnapshot()
-  const { t } = useTranslation()
 
   return (
     <>
       <PlayersHeader onReload={reload} />
       <PlayersPanel data={data} />
       {snapshot.installation.directory ? <AdminEditor /> : null}
-      <Notice>
-        {t(
-          'Управление банами недоступно: формат файла и удалённые команды не подтверждены официальной документацией.',
-        )}
-      </Notice>
     </>
   )
 }

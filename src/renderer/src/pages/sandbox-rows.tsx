@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { SandboxOption } from '../../../shared/sandbox'
 import type { SandboxDocument } from '../../../shared/types'
-import { Empty, Loading, Panel } from '../components/common'
+import { Empty, Loading } from '../components/common'
 import { Button } from '../components/ui/button'
 import { SandboxInput } from './sandbox-controls'
 import { originalValue, rowLabel, type SandboxValues } from './sandbox-model'
@@ -11,7 +11,6 @@ import { originalValue, rowLabel, type SandboxValues } from './sandbox-model'
 interface SandboxContentProps {
   data: SandboxDocument | null
   loading: boolean
-  raw: boolean
   options: SandboxOption[]
   active: boolean
   changes: SandboxValues
@@ -22,7 +21,6 @@ interface SandboxContentProps {
 export function SandboxContent({
   data,
   loading,
-  raw,
   options,
   active,
   changes,
@@ -47,17 +45,6 @@ export function SandboxContent({
           </Button>
         }
       />
-    )
-  }
-
-  if (raw) {
-    return (
-      <Panel title={t('Исходный INI')}>
-        <pre className="raw-ini">{data.source || '[SandboxSettings]'}</pre>
-        <small className="muted">
-          {t('Показана сохранённая версия файла; несохранённые изменения видны в редакторе.')}
-        </small>
-      </Panel>
     )
   }
 

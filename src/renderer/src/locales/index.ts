@@ -9,7 +9,7 @@ const ru = {
     installing: 'Установка',
     stopped: 'Остановлен',
     starting: 'Запускается',
-    running: 'Query готов',
+    running: 'Работает',
     stopping: 'Останавливается',
     updating: 'Обновляется',
     crashed: 'Завершился',

@@ -216,8 +216,10 @@ function settingsHandlers(
   core: Application,
 ): HandlerGroup<'network.get' | 'settings.get' | 'settings.save' | 'logs.export'> {
   return {
-    'network.get': () =>
-      networkInfo({ ...core.settings.data.config, ...core.server.state.launchConfig }),
+    'network.get': async () => ({
+      ...(await networkInfo({ ...core.settings.data.config, ...core.server.state.launchConfig })),
+      ...core.server.upnpService.snapshot,
+    }),
     'settings.get': () => core.settings.data.settings,
     'settings.save': async (settings) => {
       const previous = core.settings.data.settings

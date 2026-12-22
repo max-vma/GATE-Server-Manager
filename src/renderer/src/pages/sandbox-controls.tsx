@@ -1,4 +1,4 @@
-import { Download, FileCode2, Save, Search, Upload } from 'lucide-react'
+import { Download, Save, Search, Upload } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { SandboxOption } from '../../../shared/sandbox'
@@ -69,8 +69,6 @@ export function SandboxFilter({
   onSearch,
   category,
   onCategory,
-  raw,
-  onToggleRaw,
 }: SandboxFilterProps): React.JSX.Element {
   const { t } = useTranslation()
 
@@ -96,10 +94,6 @@ export function SandboxFilter({
           </option>
         ))}
       </select>
-      <Button variant={raw ? 'secondary' : 'ghost'} onClick={onToggleRaw}>
-        <FileCode2 size={15} />
-        {t('Исходный INI')}
-      </Button>
     </div>
   )
 }

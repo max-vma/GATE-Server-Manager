@@ -28,6 +28,8 @@ test('production renderer, secure bridge, navigation and persisted configuration
     ).toBe(true)
     await page.getByRole('button', { name: 'Перейти к панели', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Обзор комплекса' })).toBeVisible()
+    await expect(page.locator('.server-glyph--idle')).toBeVisible()
+    await expect(page.getByText(/^127\.0\.0\.1:\d+$/)).toBeVisible()
     await page.getByRole('link', { name: 'Настройки сервера', exact: true }).click()
     await page.getByLabel('Название сервера', { exact: true }).fill('Тестовая лаборатория')
     await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
@@ -51,6 +53,10 @@ test('production renderer, secure bridge, navigation and persisted configuration
     ]) {
       await page.getByRole('link', { name: route, exact: true }).first().click()
       await expect(page.getByRole('heading', { name: route, exact: true })).toBeVisible()
+      if (route === 'Сетевая диагностика') {
+        await expect(page.getByText(/^127\.0\.0\.1:\d+$/)).toBeVisible()
+        await expect(page.getByText('Внешний адрес роутера')).toHaveCount(0)
+      }
     }
     await page.getByRole('link', { name: 'Обзор', exact: true }).click()
     await expect(page.locator('.page-content')).toHaveCSS('opacity', '1')

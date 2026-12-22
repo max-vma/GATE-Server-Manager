@@ -93,29 +93,7 @@ function PasswordField({ register, error, onGenerate }: PasswordFieldProps): Rea
         </Button>
       </div>
       <small className="field-error">{error}</small>
-      <small>
-        {t(
-          'Пароль защищён Windows safeStorage. Аргументы процесса могут быть доступны локальным администраторам.',
-        )}
-      </small>
     </label>
-  )
-}
-
-function LaunchPreview({ config }: { config: Partial<ServerConfig> }): React.JSX.Element {
-  const { t } = useTranslation()
-
-  return (
-    <div className="code-preview">
-      <span className="micro">{t('Предпросмотр запуска')}</span>
-      <code>
-        -log -useperfthreads -SteamServerName=&quot;{config.name}&quot; -MaxServerPlayers=
-        {config.maxPlayers} -PORT={config.port} -QueryPort={config.queryPort} -WorldSaveName=&quot;
-        {config.world}&quot;
-        {config.password ? ' -ServerPassword=••••••••' : ''}
-        {config.lanOnly ? ' -LANOnly' : ''}
-      </code>
-    </div>
   )
 }
 
@@ -241,7 +219,6 @@ export function ConfigForm({ onSaved }: { onSaved?: () => void }): React.JSX.Ele
         {t('Только локальная сеть')}
         <small>UDP 14001</small>
       </label>
-      <LaunchPreview config={form.config} />
       {form.snapshot.server.pid ? (
         <Notice>{t('Новые параметры применятся после перезапуска сервера.')}</Notice>
       ) : null}
