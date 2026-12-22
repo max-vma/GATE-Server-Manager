@@ -2,5 +2,10 @@ pnpm-lock.yaml
 node_modules
 out
 dist
+build
+resources
 test-results
+docs/REMEDIATION_PLAN.md
+docs/RESEARCH.md
 INIT.md
+ROADMAP.md

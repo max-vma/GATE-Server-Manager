@@ -1,3 +1,10 @@
 import * as SwitchPrimitive from '@radix-ui/react-switch'
 import type { ComponentProps } from 'react'
-export function Switch(props: ComponentProps<typeof SwitchPrimitive.Root>): React.JSX.Element { return <SwitchPrimitive.Root className="switch" {...props}><SwitchPrimitive.Thumb className="switch-thumb" /></SwitchPrimitive.Root> }
+
+export function Switch(props: ComponentProps<typeof SwitchPrimitive.Root>): React.JSX.Element {
+  return (
+    <SwitchPrimitive.Root className="switch" {...props}>
+      <SwitchPrimitive.Thumb className="switch-thumb" />
+    </SwitchPrimitive.Root>
+  )
+}
