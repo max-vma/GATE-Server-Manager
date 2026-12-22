@@ -5,24 +5,24 @@ import { app, shell } from 'electron'
 
 import type { Events } from '../shared/contracts'
 import type { AppInfo, DirectorySelection, InstallationInfo } from '../shared/types'
+import { executable,saved } from './abiotic'
+import { BackupService } from './backups'
+import { ConfigurationService } from './configuration'
 import { confirmNonEmptyDirectory, pickDirectory, protectedRoots } from './directories'
-import { abiotic } from './games/abiotic-factor/adapter'
+import { diskFree, exists, rejectLinks, writable } from './infra'
 import { InstallationInspector } from './installation'
-import { BackupService } from './services/backups'
-import { ConfigurationService } from './services/configuration'
-import { diskFree, exists, rejectLinks, writable } from './services/filesystem'
-import { LogService } from './services/logging'
-import { MonitoringService } from './services/monitoring'
-import { networkInfo } from './services/network'
-import { WindowsProcessDriver } from './services/process-driver'
-import { ServerProcessService } from './services/server'
-import type { SecretStorage } from './services/settings'
-import { SettingsService } from './services/settings'
-import { SteamCmdService } from './services/steamcmd'
-import { WorldsService } from './services/worlds'
+import { LogService } from './logging'
+import { MonitoringService } from './monitoring'
+import { networkInfo } from './network'
+import { WindowsProcessDriver } from './process-driver'
+import { ServerProcessService } from './server'
+import type { SecretStorage } from './settings'
+import { SettingsService } from './settings'
+import { SteamCmdService } from './steamcmd'
 import { errorMessage, invariant } from './utils/errors'
 import { OperationLock } from './utils/lock'
 import { isDriveRoot, pathsOverlap } from './utils/paths'
+import { WorldsService } from './worlds'
 
 const MIB = 1024 ** 2
 const MIN_FREE_BYTES = 512 * MIB
@@ -87,11 +87,11 @@ export class Application {
     this.monitoring = new MonitoringService(this.server, this.settings, this.logs, (metrics) =>
       emit('metrics', metrics),
     )
-    this.server.restartAction = () => this.lock.run('Автоперезапуск', () => this.start(true))
+    this.server.restartAction = () => this.lock.run('Autorestart', () => this.start(true))
   }
 
   get root(): string {
-    invariant(this.settings.data.directory, 'NO_DIRECTORY', 'Сначала выберите папку сервера.')
+    invariant(this.settings.data.directory, 'NO_DIRECTORY', 'Server directory not selected.')
 
     return this.settings.data.directory
   }
@@ -120,7 +120,7 @@ export class Application {
     invariant(
       !network.conflicts.length,
       'PORT_IN_USE',
-      `UDP-порты заняты: ${network.conflicts.join(', ')}. Измените порты или остановите использующий их процесс.`,
+      `UDP ports in use: ${network.conflicts.join(', ')}. Change ports or stop the process using them.`,
     )
     if (this.settings.data.settings.updateBeforeStart) await this.install('update')
     await this.server.start(automatic)
@@ -130,7 +130,7 @@ export class Application {
     await this.server.ensureStopped()
     const root = this.root
 
-    if (await exists(abiotic.saved(root))) await this.backups.create('update')
+    if (await exists(saved(root))) await this.backups.create('update')
     this.server.setState({
       status: mode === 'install' ? 'installing' : 'updating',
       message: undefined,
@@ -143,7 +143,7 @@ export class Application {
       this.server.setState({ status: 'stopped', ready: false })
     } catch (error) {
       this.server.setState({
-        status: (await exists(abiotic.executable(root))) ? 'stopped' : 'not_installed',
+        status: (await exists(executable(root))) ? 'stopped' : 'not_installed',
         ready: false,
       })
       throw error
@@ -153,7 +153,7 @@ export class Application {
   async selectDirectory(existing: boolean): Promise<DirectorySelection | null> {
     this.server.requireStopped()
     const directory = await pickDirectory(
-      existing ? 'Папка существующего сервера Abiotic Factor' : 'Папка установки сервера',
+      existing ? 'Existing Abiotic Factor server directory' : 'Server installation directory',
     )
 
     if (!directory) return null
@@ -161,12 +161,12 @@ export class Application {
     await rejectLinks(directory)
     await writable(directory)
     const entries = (await fs.readdir(directory)).length
-    const existingServer = await exists(abiotic.executable(directory))
+    const existingServer = await exists(executable(directory))
 
     invariant(
       !existing || existingServer,
       'EXE_MISSING',
-      'Выберите корневую папку установки, содержащую AbioticFactor/Binaries/Win64/AbioticFactorServer-Win64-Shipping.exe.',
+      'Select the root installation folder containing AbioticFactor/Binaries/Win64/AbioticFactorServer-Win64-Shipping.exe.',
     )
     if (entries && !existingServer && !(await confirmNonEmptyDirectory())) return null
 
@@ -175,7 +175,7 @@ export class Application {
     invariant(
       freeBytes > MIN_FREE_BYTES,
       'DISK_FULL',
-      'В выбранной папке недостаточно свободного места.',
+      'Not enough free space in selected directory.',
     )
     await this.settings.commit({ ...this.settings.data, directory })
     this.inspector.reset()
@@ -188,37 +188,37 @@ export class Application {
     invariant(
       !isDriveRoot(directory),
       'UNSAFE_DIRECTORY',
-      'Выберите отдельную папку, а не корень диска.',
+      'Select a folder, not a drive root.',
     )
 
     for (const root of protectedRoots(this.settings.root)) {
       invariant(
         !pathsOverlap(directory, root),
         'UNSAFE_DIRECTORY',
-        'Выберите папку вне системных каталогов и файлов приложения.',
+        'Select a directory outside system folders and application files.',
       )
     }
 
     invariant(
       !pathsOverlap(directory, this.settings.backupRoot),
       'UNSAFE_DIRECTORY',
-      'Сервер и резервные копии должны храниться отдельно.',
+      'Server and backups must be stored separately.',
     )
   }
 
   async chooseBackups(): Promise<string | null> {
-    const folder = await pickDirectory('Директория резервных копий')
+    const folder = await pickDirectory('Backup directory')
 
     if (!folder) return null
     await rejectLinks(folder)
     await writable(folder)
-    invariant(!isDriveRoot(folder), 'UNSAFE_DIRECTORY', 'Выберите отдельную папку.')
+    invariant(!isDriveRoot(folder), 'UNSAFE_DIRECTORY', 'Select a folder.')
 
     if (this.settings.data.directory) {
       invariant(
         !pathsOverlap(folder, this.root),
         'NESTED_BACKUPS',
-        'Директория резервных копий должна находиться вне сервера.',
+        'Backup directory must be outside server directory.',
       )
     }
 
@@ -245,10 +245,10 @@ export class Application {
 
   async openDirectory(directory: string): Promise<void> {
     await rejectLinks(directory)
-    invariant(await exists(directory), 'DIRECTORY_MISSING', 'Папка не найдена.')
+    invariant(await exists(directory), 'DIRECTORY_MISSING', 'Directory not found.')
     const error = await shell.openPath(directory)
 
-    invariant(!error, 'OPEN_FAILED', 'Не удалось открыть папку в Проводнике.')
+    invariant(!error, 'OPEN_FAILED', 'Failed to open directory in Explorer.')
   }
 
   private async scheduledBackup(): Promise<void> {
@@ -259,7 +259,7 @@ export class Application {
 
     if (this.server.active) {
       this.logs.add(
-        'Плановая копия пропущена: сервер работает. Согласованная копия требует остановки.',
+        'Scheduled backup skipped: server is running. Consistent backup requires stopped server.',
         'app',
         'WARNING',
       )
@@ -268,14 +268,14 @@ export class Application {
     }
 
     try {
-      await this.lock.run('Плановое копирование', async () => {
+      await this.lock.run('Scheduled backup', async () => {
         await this.server.ensureStopped()
 
         return this.backups.create('scheduled')
       })
-      this.logs.add('Плановая резервная копия создана.', 'app', 'SYSTEM')
+      this.logs.add('Scheduled backup created.', 'app', 'SYSTEM')
     } catch (error) {
-      this.logs.add(`Резервная копия: ${errorMessage(error, String(error))}`, 'app', 'ERROR')
+      this.logs.add(`Backup: ${errorMessage(error, String(error))}`, 'app', 'ERROR')
     }
   }
 

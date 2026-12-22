@@ -2,9 +2,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 
 import type { InstallationInfo } from '../shared/types'
-import { abiotic } from './games/abiotic-factor/adapter'
-import { diskFree, exists, rejectLinks, walk } from './services/filesystem'
-import type { SettingsService } from './services/settings'
+import { executable } from './abiotic'
+import { diskFree, exists, rejectLinks, walk } from './infra'
+import type { SettingsService } from './settings'
 
 const MIB = 1024 ** 2
 const SIZE_CACHE_TTL_MS = 300_000
@@ -25,7 +25,7 @@ export class InstallationInspector {
 
   async inspect(): Promise<InstallationInfo> {
     const directory = this.settings.data.directory
-    const installed = directory ? await exists(abiotic.executable(directory)) : false
+    const installed = directory ? await exists(executable(directory)) : false
     let freeBytes: number | null = null
     let sizeBytes: number | null = null
     let buildId: string | null = null
@@ -59,7 +59,7 @@ export class InstallationInspector {
     if (!cache || cache.directory !== directory || now - cache.time > SIZE_CACHE_TTL_MS) {
       const files = await walk(directory)
 
-      cache = { directory, time: now, size: files.reduce((sum, file) => sum + file.size, 0) }
+      cache = { directory, time: now, size: files.reduce((sum: number, file: { size: number }) => sum + file.size, 0) }
       this.cache = cache
     }
 
