@@ -28,10 +28,14 @@ function ServerControls(): React.JSX.Element {
         <Play size={15} fill="currentColor" />
         {t('Запустить')}
       </Button>
-      <Tooltip text={t('Показать ограничение безопасной остановки')}>
+      <Tooltip
+        text={t(
+          'Сначала сохраните мир в игре. После подтверждения сервер будет завершён принудительно.',
+        )}
+      >
         <Button
           variant="secondary"
-          disabled={!active || busy > 0}
+          disabled={!active || busy > 0 || snapshot.server.status === 'stopping'}
           onClick={() => {
             void perform(() => window.api.server.stop(), false)
           }}
@@ -40,12 +44,12 @@ function ServerControls(): React.JSX.Element {
           {t('Остановить')}
         </Button>
       </Tooltip>
-      <Tooltip text={t('Перезапуск требует подтверждённой безопасной остановки')}>
+      <Tooltip text={t('Перезапуск недоступен: мягкая остановка не подтверждена')}>
         <Button
           variant="secondary"
           size="icon"
           aria-label={t('Перезапустить')}
-          disabled={!active || busy > 0}
+          disabled
           onClick={() => {
             void perform(() => window.api.server.restart(), false)
           }}

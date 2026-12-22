@@ -104,7 +104,8 @@ describe('real controlled child lifecycle', () => {
     expect(persisted.pid).toBe(identity!.pid)
     server.markReady(true)
     expect(server.state.status).toBe('running')
-    await expect(server.stop()).rejects.toThrow('не подтверждена')
+    await expect(server.stop()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
+    expect(server.state.status).toBe('running')
     await server.forceStop()
     expect(server.state.status).toBe('stopped')
   })
@@ -123,5 +124,45 @@ describe('real controlled child lifecycle', () => {
     driver.identity = { ...driver.identity!, created: '2099-01-01T00:00:00.000Z' }
     await expect(server.forceStop()).rejects.toThrow('изменился')
     expect(driver.ended).toBe(false)
+  })
+})
+
+describe('unconfirmed stop fallback', () => {
+  it('rejects stop and restart without signalling or changing readiness', async () => {
+    await server.start()
+    await server.inspect()
+    server.markReady(true)
+    const state = { ...server.state }
+    const terminate = vi.spyOn(driver, 'terminate')
+    await expect(server.stop()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
+    await expect(server.restart()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
+    expect(server.state).toEqual(state)
+    expect(terminate).not.toHaveBeenCalled()
+    expect(driver.ended).toBe(false)
+  })
+
+  it('refuses to stop when identity is not confirmed', async () => {
+    await server.start()
+    // Don't call inspect() to confirm identity
+    await expect(server.stop()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
+    expect(driver.ended).toBe(false)
+  })
+
+  it('refuses to stop when process identity has changed', async () => {
+    await server.start()
+    await server.inspect()
+    server.markReady(true)
+    driver.identity = { ...driver.identity!, created: '2099-01-01T00:00:00.000Z' }
+    await expect(server.stop()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
+    expect(driver.ended).toBe(false)
+  })
+
+  it('forceStop still works independently', async () => {
+    await server.start()
+    await server.inspect()
+    server.markReady(true)
+    await server.forceStop()
+    expect(server.state.status).toBe('stopped')
+    expect(driver.ended).toBe(true)
   })
 })

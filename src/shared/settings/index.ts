@@ -1,1 +1,1 @@
-export { defaultSettings,type Settings, settingsSchema } from './schema'
+export { defaultSettings, type Settings, settingsSchema } from './schema'

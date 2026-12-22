@@ -59,7 +59,11 @@ export class InstallationInspector {
     if (!cache || cache.directory !== directory || now - cache.time > SIZE_CACHE_TTL_MS) {
       const files = await walk(directory)
 
-      cache = { directory, time: now, size: files.reduce((sum: number, file: { size: number }) => sum + file.size, 0) }
+      cache = {
+        directory,
+        time: now,
+        size: files.reduce((sum: number, file: { size: number }) => sum + file.size, 0),
+      }
       this.cache = cache
     }
 

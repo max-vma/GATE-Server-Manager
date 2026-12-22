@@ -31,6 +31,8 @@ describe('launch arguments and contracts', () => {
     expect(args).toContain('-SteamServerName=Лаборатория GATE & Co')
     expect(args).toContain('-WorldSaveName=Мир 01')
     expect(args).not.toContain('-NOSTEAM')
+    expect(args).not.toContain('-newconsole')
+    expect(args).toContain('-log')
     expect(abiotic.args(config, true).join(' ')).not.toContain('private123')
     expect(abiotic.executable('D:\\Серверы\\Мой сервер')).toBe(
       path.join(

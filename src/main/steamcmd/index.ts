@@ -18,8 +18,7 @@ const DOWNLOAD_LIMIT_BYTES = 100 * 1024 ** 2
 const MAX_STEAMCMD_UNPACKED = 500 * 1024 ** 2
 const DOWNLOAD_TIMEOUT_MS = 120000
 const MAX_STREAM_LINE = 16384
-const NETWORK_ERROR =
-  'Failed to download SteamCMD from Valve servers. Check internet and retry.'
+const NETWORK_ERROR = 'Failed to download SteamCMD from Valve servers. Check internet and retry.'
 
 interface SteamRunState {
   success: boolean
@@ -124,7 +123,15 @@ export class SteamCmdService {
           code,
           state.success,
           state.failed,
-          await exists(path.join(target, 'AbioticFactor', 'Binaries', 'Win64', 'AbioticFactorServer-Win64-Shipping.exe')),
+          await exists(
+            path.join(
+              target,
+              'AbioticFactor',
+              'Binaries',
+              'Win64',
+              'AbioticFactorServer-Win64-Shipping.exe',
+            ),
+          ),
         ),
         'INSTALL_FAILED',
         'SteamCMD did not confirm successful installation. Check log, network, and free space.',
@@ -245,11 +252,7 @@ export class SteamCmdService {
     const body = response.body
 
     invariant(response.ok, 'NETWORK', NETWORK_ERROR)
-    invariant(
-      new URL(response.url).protocol === 'https:',
-      'NETWORK',
-      'Invalid SteamCMD source.',
-    )
+    invariant(new URL(response.url).protocol === 'https:', 'NETWORK', 'Invalid SteamCMD source.')
     invariant(body, 'NETWORK', NETWORK_ERROR)
     const total = Number(response.headers.get('content-length') ?? 0)
     const meter = this.progressMeter(total)

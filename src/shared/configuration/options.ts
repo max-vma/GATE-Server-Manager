@@ -72,7 +72,11 @@ export const sandboxOptions: SandboxOption[] = [
     'Resources respawn except furniture. Object overlaps possible.',
   ),
   bool('PowerSocketsOffAtNight', 'Power Off at Night', 'world', true),
-  select('DayNightCycleState', 'Day/Night Cycle', 'world', 0, ['Normal', 'Always Day', 'Always Night']),
+  select('DayNightCycleState', 'Day/Night Cycle', 'world', 0, [
+    'Normal',
+    'Always Day',
+    'Always Night',
+  ]),
   num('DayNightCycleSpeedMultiplier', 'Time Speed', 'world', 1, 0.1, 3),
   select(
     'WeatherFrequency',

@@ -7,8 +7,11 @@ export const LAN_ONLY_EXTRA_PORT = 14001
 export const MAX_PLAYERS = 24
 export const RECOMMENDED_MAX_PLAYERS = 6
 export const DEFAULT_WORLD_NAME = 'Cascade'
+export const WORLD_SAVE_INSTRUCTION =
+  'Сначала сохраните мир в игре: ESC → Player Management → Admin → Force World Save.'
 
-export const EXECUTABLE_RELATIVE = 'AbioticFactor/Binaries/Win64/AbioticFactorServer-Win64-Shipping.exe'
+export const EXECUTABLE_RELATIVE =
+  'AbioticFactor/Binaries/Win64/AbioticFactorServer-Win64-Shipping.exe'
 export const SAVED_RELATIVE = 'AbioticFactor/Saved'
 export const WORLDS_RELATIVE = 'AbioticFactor/Saved/SaveGames/Server/Worlds'
 export const LOGS_RELATIVE = 'AbioticFactor/Saved/Logs'

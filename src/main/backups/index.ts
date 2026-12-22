@@ -126,11 +126,7 @@ export class BackupService {
       )
       const manifestFile = path.join(staging, 'manifest.json')
 
-      invariant(
-        (await fs.stat(manifestFile)).size < 65536,
-        'BACKUP_INVALID',
-        'Manifest too large.',
-      )
+      invariant((await fs.stat(manifestFile)).size < 65536, 'BACKUP_INVALID', 'Manifest too large.')
       const manifest = backupManifestSchema.parse(
         JSON.parse(await fs.readFile(manifestFile, 'utf8')),
       )

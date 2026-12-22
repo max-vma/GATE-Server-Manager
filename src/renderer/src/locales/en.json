@@ -1,4 +1,5 @@
 {
+  "Сначала сохраните мир в игре. После подтверждения сервер будет завершён принудительно.": "Save the world in-game first. After confirmation, the server process will be forcibly terminated.",
   "status.not_installed": "Not installed",
   "status.installing": "Installing",
   "status.stopped": "Stopped",

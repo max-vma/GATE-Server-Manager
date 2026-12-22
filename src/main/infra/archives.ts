@@ -95,7 +95,11 @@ function prepareEntry(
     'ARCHIVE_LINK',
     'Links and special files in archive are not allowed.',
   )
-  invariant(!entry.isEncrypted(), 'ARCHIVE_ENCRYPTED', 'Password-protected archives are not supported.')
+  invariant(
+    !entry.isEncrypted(),
+    'ARCHIVE_ENCRYPTED',
+    'Password-protected archives are not supported.',
+  )
   state.total += entry.uncompressedSize
   invariant(
     state.total <= maxBytes,

@@ -11,5 +11,4 @@
 - Use temporary fixtures for tests. Do not touch actual saves or alter OS/network settings.
 - Run typecheck, lint, tests and build; record real outcomes, not assumptions.
 - Follow docs/CODE_STYLE.md: Prettier formats, ESLint checks semantics; keep `pnpm lint` at 0 errors and 0 warnings, split files/functions past the size limits, keep layer imports one-way.
-- Update ROADMAP.md and CONTEXT.md with honest remaining limitations.
 - Do not publish releases or delegate agents unless requested.

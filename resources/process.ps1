@@ -17,7 +17,7 @@ if ($Action -eq 'inspect') {
     }
   })
   ConvertTo-Json -InputObject $items -Compress
-} else {
+} elseif ($Action -eq 'terminate') {
   $entry = Get-CimInstance Win32_Process -Filter "ProcessId = $TargetId"
   if (!$entry -or !$entry.ExecutablePath -or ![string]::Equals([IO.Path]::GetFullPath($entry.ExecutablePath), $expected, [StringComparison]::OrdinalIgnoreCase) -or $entry.CreationDate.ToUniversalTime().ToString('o') -ne $Created) {
     throw 'Process identity mismatch. No process was terminated.'

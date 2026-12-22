@@ -67,10 +67,7 @@ export class ServerProcessService {
   async ensureStopped(): Promise<void> {
     this.requireStopped()
 
-    if (
-      this.settings.data.directory &&
-      (await this.driver.inspect(executable(this.root))).length
-    ) {
+    if (this.settings.data.directory && (await this.driver.inspect(executable(this.root))).length) {
       this.setState({
         status: 'unknown',
         ready: false,

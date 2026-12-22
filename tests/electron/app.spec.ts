@@ -4,6 +4,8 @@ import path from 'node:path'
 
 import { _electron as electron, expect, test } from '@playwright/test'
 
+import { executable } from '../../src/main/abiotic/paths'
+
 test('production renderer, secure bridge, navigation and persisted configuration', async () => {
   const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'gate-electron-'))
   const instance = await electron.launch({
@@ -54,6 +56,38 @@ test('production renderer, secure bridge, navigation and persisted configuration
     await expect(page.locator('.page-content')).toHaveCSS('opacity', '1')
     await page.screenshot({ path: 'test-results/dashboard.png', fullPage: true })
     expect(errors).toEqual([])
+  } finally {
+    await instance.close()
+    await fs.rm(userData, { recursive: true, force: true })
+  }
+})
+
+test('starts with an installed fixture and checks it through PowerShell', async () => {
+  const userData = await fs.mkdtemp(path.join(os.tmpdir(), 'gate-installed-'))
+  const directory = path.join(userData, 'Сервер с пробелами')
+  const fixture = executable(directory)
+  await fs.mkdir(path.dirname(fixture), { recursive: true })
+  await fs.writeFile(fixture, 'fixture: never executed')
+  await fs.writeFile(
+    path.join(userData, 'settings.json'),
+    JSON.stringify({
+      schemaVersion: 1,
+      directory,
+      config: {},
+      settings: { startServerOnLaunch: false, autoRestart: false, backupEnabled: false },
+    }),
+  )
+  const instance = await electron.launch({
+    args: ['.'],
+    env: { ...process.env, GATE_TEST_USER_DATA: userData, ELECTRON_RENDERER_URL: '' },
+  })
+  try {
+    const page = await instance.firstWindow()
+    await expect(page.getByRole('heading', { name: /Обзор комплекса/ })).toBeVisible()
+    const result = await page.evaluate(() => window.api.server.getStatus())
+    expect(result).toMatchObject({ ok: true, data: { status: 'stopped', ready: false } })
+    await expect(page.getByRole('button', { name: 'Остановить', exact: true })).toBeDisabled()
+    expect(await fs.readFile(fixture, 'utf8')).toBe('fixture: never executed')
   } finally {
     await instance.close()
     await fs.rm(userData, { recursive: true, force: true })

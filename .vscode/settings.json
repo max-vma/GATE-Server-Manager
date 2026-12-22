@@ -1,7 +1,5 @@
 {
-  "eslint.workingDirectories": [
-    { "mode": "auto" }
-  ],
+  "eslint.workingDirectories": [{ "mode": "auto" }],
   "eslint.nodePath": "pnpm",
   "eslint.useFlatConfig": true,
   "eslint.experimental.useFlatConfig": true,

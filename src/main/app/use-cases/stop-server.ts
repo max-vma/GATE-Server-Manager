@@ -12,5 +12,3 @@ export async function stopServer(app: Application): Promise<void> {
     throw error
   }
 }
-
-
