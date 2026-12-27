@@ -17,8 +17,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   // These settings are never loaded or written; no actual data directory is used.
   settings = new SettingsService('unused-fixture', testSecrets)
-  settings.data.settings.autoRestart = true
-  settings.data.settings.restartAttempts = 3
+  settings.data.backend.autoRestart = true
+  settings.data.backend.restartAttempts = 3
   state = { status: 'crashed', ready: false, restartAttempt: 0 }
   active = false
   action = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
@@ -60,7 +60,7 @@ describe('canonical restart scheduler', () => {
     async (mode) => {
       scheduler.schedule()
       if (mode === 'active') active = true
-      if (mode === 'disabled') settings.data.settings.autoRestart = false
+      if (mode === 'disabled') settings.data.backend.autoRestart = false
       if (mode === 'disposed') scheduler.clear()
       await vi.advanceTimersByTimeAsync(120000)
       expect(action).not.toHaveBeenCalled()

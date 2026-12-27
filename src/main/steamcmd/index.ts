@@ -89,6 +89,8 @@ export class SteamCmdService {
 
   private child?: ChildProcess
 
+  private closed = false
+
   constructor(
     public directory: string,
     private logs: LogService,
@@ -101,6 +103,7 @@ export class SteamCmdService {
   }
 
   async run(target: string, validate: boolean): Promise<void> {
+    invariant(!this.closed, 'BACKEND_STOPPING', 'Manager is shutting down.')
     invariant(!this.controller, 'INSTALL_BUSY', 'Installation already in progress.')
     const controller = new AbortController()
 
@@ -207,6 +210,11 @@ export class SteamCmdService {
   cancel(): void {
     this.controller?.abort()
     this.child?.kill()
+  }
+
+  close(): void {
+    this.closed = true
+    this.cancel()
   }
 
   private async download(signal: AbortSignal): Promise<void> {

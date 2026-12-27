@@ -44,6 +44,8 @@ export class ServerProcessService {
 
   restartAction?: () => Promise<void>
 
+  private lifetime = new AbortController()
+
   constructor(
     private settings: SettingsService,
     private driver: ProcessDriver,
@@ -126,7 +128,8 @@ export class ServerProcessService {
           launchConfig: recovered.launchConfig,
           message: 'Process recovered; awaiting Query response.',
         })
-        if (recovered.launchConfig) this.upnpService.start(recovered.launchConfig)
+        if (recovered.launchConfig && !this.lifetime.signal.aborted)
+          this.upnpService.start(recovered.launchConfig)
 
         return
       }
@@ -148,6 +151,7 @@ export class ServerProcessService {
   }
 
   async start(automatic = false): Promise<void> {
+    this.lifetime.signal.throwIfAborted()
     this.requireStopped()
     invariant(
       await exists(executable(this.root)),
@@ -175,7 +179,8 @@ export class ServerProcessService {
       this.logs.secrets = [...new Set([...this.logs.secrets, config.password])]
       this.launchedAt = Date.now()
       this.stopping = false
-      this.launchedPid = await this.driver.launch(this.root, config)
+      this.lifetime.signal.throwIfAborted()
+      this.launchedPid = await this.driver.launch(this.root, config, this.lifetime.signal)
       this.logs.tail(logsPath(this.root))
       this.logs.add('Server process started. Awaiting Query confirmation.', 'app', 'SYSTEM')
       this.setState({
@@ -184,7 +189,7 @@ export class ServerProcessService {
         launchConfig: launchConfigOf(config),
         message: 'Process started; readiness not yet confirmed.',
       })
-      this.upnpService.start(config)
+      if (!this.lifetime.signal.aborted) this.upnpService.start(config)
     } catch (error) {
       this.setState(startFailureState(previous))
       throw error
@@ -234,11 +239,12 @@ export class ServerProcessService {
     await fs.rm(this.record, { force: true })
     this.setState(exit.state)
     this.logs.add(exit.text, 'app', exit.level)
-    if (!manual && this.restartAction) this.restartScheduler.schedule()
+    if (!manual && this.restartAction && !this.lifetime.signal.aborted)
+      this.restartScheduler.schedule()
   }
 
   markReady(ready: boolean): void {
-    if (!this.identity || this.stopping) return
+    if (!this.identity || this.stopping || this.lifetime.signal.aborted) return
     this.setState(readyState(ready))
   }
 
@@ -273,6 +279,7 @@ export class ServerProcessService {
   }
 
   dispose(): void {
+    this.lifetime.abort(new AppError('BACKEND_STOPPING', 'Manager is shutting down.'))
     this.upnpService.dispose()
     this.restartScheduler.clear()
   }

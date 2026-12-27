@@ -14,7 +14,6 @@ import { archiveFixture } from './fixtures/archive'
 import { temporaryDirectory } from './fixtures/temporary-directory'
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn() }))
-vi.mock('electron-log/main', () => ({ default: { info: vi.fn() } }))
 
 class SteamChild extends EventEmitter {
   stdout = new PassThrough()
@@ -71,6 +70,17 @@ function zipResponse(name: string): Response {
 }
 
 describe('SteamCMD lifecycle with mocked network and child process', () => {
+  it('closes by cancelling the owned child and permanently rejects subsequent runs', async () => {
+    await atomicWrite(path.join(steam.directory, 'steamcmd.exe'), 'fixture')
+    const cancelled = expect(steam.run(target, false)).rejects.toMatchObject({ code: 'CANCELLED' })
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce())
+    steam.close()
+    await cancelled
+    expect(child.kill).toHaveBeenCalledOnce()
+    await expect(steam.run(target, false)).rejects.toMatchObject({ code: 'BACKEND_STOPPING' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('downloads to staging, verifies installation and spawns only argument arrays without a shell', async () => {
     fetchMock.mockResolvedValue(zipResponse('steamcmd.exe'))
     const running = steam.run(target, true)

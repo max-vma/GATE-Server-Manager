@@ -8,10 +8,9 @@ import { LogService } from '../src/main/logging'
 import { WindowsProcessDriver } from '../src/main/process-driver'
 import { ServerProcessService } from '../src/main/server'
 import { SettingsService } from '../src/main/settings'
+import { AppError } from '../src/main/utils/errors'
 import { defaultServerConfig } from '../src/shared/server/config'
 import { temporaryDirectory } from './fixtures/temporary-directory'
-
-vi.mock('electron-log/main', () => ({ default: { info: vi.fn() } }))
 
 describe.skipIf(process.platform !== 'win32')('Windows process resource', () => {
   let temp: string
@@ -23,6 +22,7 @@ describe.skipIf(process.platform !== 'win32')('Windows process resource', () => 
     temp = await temporaryDirectory('gate-windows-process-')
     const root = path.join(temp, 'Сервер с пробелами')
     const settings = new SettingsService(path.join(temp, 'prefs'), {
+      id: 'test-unavailable',
       isAvailable: async () => false,
       encrypt: async () => {
         throw new Error('unavailable')
@@ -68,6 +68,14 @@ describe.skipIf(process.platform !== 'win32')('Windows process resource', () => 
     await expect(server.stop()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
     expect(server.state).toEqual(before)
     expect(terminate).not.toHaveBeenCalled()
+  })
+
+  it('honors launch cancellation before attempting to spawn any executable', async () => {
+    const controller = new AbortController()
+    controller.abort(new AppError('BACKEND_STOPPING', 'fixture shutdown'))
+    await expect(driver.launch(temp, defaultServerConfig, controller.signal)).rejects.toMatchObject(
+      { code: 'BACKEND_STOPPING' },
+    )
   })
 })
 

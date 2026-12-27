@@ -26,7 +26,7 @@ function appHandlers(
     'app.snapshot': async () => ({
       server: core.server.state,
       config: core.settings.getConfig(),
-      settings: core.settings.data.settings,
+      settings: core.settings.preferences,
       installation: await core.installationInfo(),
       progress: core.steam.progress,
       app: core.info(),
@@ -236,13 +236,15 @@ function settingsHandlers(
       ...(await networkInfo({ ...core.settings.data.config, ...core.server.state.launchConfig })),
       ...core.server.upnpService.snapshot,
     }),
-    'settings.get': () => core.settings.data.settings,
+    'settings.get': () => core.settings.preferences,
     'settings.save': async (settings) => {
-      const previous = core.settings.data.settings
+      const previous = core.settings.preferences
 
+      desktop.validateSettings(settings, previous)
       const result = await core.settings.saveSettings(settings)
 
       desktop.applySettings(settings, previous)
+      core.logs.setLevel(settings.logLevel)
 
       return result
     },

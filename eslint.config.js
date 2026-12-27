@@ -42,6 +42,22 @@ const namingConvention = [
 ]
 
 const layerZones = [
+  { target: './src/shared', from: './src/adapters' },
+  { target: './src/renderer', from: './src/adapters' },
+  { target: './src/preload', from: './src/adapters' },
+  { target: './src/adapters', from: './src/renderer' },
+  { target: './src/adapters', from: './src/preload' },
+  { target: './src/adapters', from: './src/backend' },
+  { target: './src/adapters', from: './src/main/ipc' },
+  { target: './src/adapters', from: './src/main/bootstrap' },
+  { target: './src/shared', from: './src/backend' },
+  { target: './src/renderer', from: './src/backend' },
+  { target: './src/preload', from: './src/backend' },
+  { target: './src/main', from: './src/backend' },
+  { target: './src/backend', from: './src/renderer' },
+  { target: './src/backend', from: './src/preload' },
+  { target: './src/backend', from: './src/main/ipc' },
+  { target: './src/backend', from: './src/main/bootstrap' },
   { target: './src/renderer', from: './src/main' },
   { target: './src/renderer', from: './src/preload' },
   { target: './src/main', from: './src/renderer' },
@@ -229,6 +245,28 @@ export default tseslint.config(
       'max-params': 'off',
       'max-statements-per-line': 'off',
       '@stylistic/padding-line-between-statements': 'off',
+    },
+  },
+  {
+    files: [
+      'src/backend/**/*.ts',
+      'src/adapters/**/*.ts',
+      'src/main/application*.ts',
+      'src/main/commands/**/*.ts',
+      'src/main/logging/**/*.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['electron', 'electron-log', 'electron-log/*', 'react', 'react-*'],
+              message: 'Core and backend must not depend on Electron or UI libraries.',
+            },
+          ],
+        },
+      ],
     },
   },
   prettier,

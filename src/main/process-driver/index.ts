@@ -20,7 +20,7 @@ export const identitySchema = z.object({
 export type ProcessIdentity = z.infer<typeof identitySchema>
 export interface ProcessDriver {
   inspect(executablePath: string): Promise<ProcessIdentity[]>
-  launch(root: string, config: ServerConfig): Promise<number>
+  launch(root: string, config: ServerConfig, signal?: AbortSignal): Promise<number>
   terminate(identity: ProcessIdentity): Promise<void>
 }
 export class WindowsProcessDriver implements ProcessDriver {
@@ -55,10 +55,11 @@ export class WindowsProcessDriver implements ProcessDriver {
     return z.array(identitySchema).parse(JSON.parse(stdout.trim().replace(/^\uFEFF/, '')))
   }
 
-  async launch(root: string, config: ServerConfig): Promise<number> {
+  async launch(root: string, config: ServerConfig, signal?: AbortSignal): Promise<number> {
     const exe = executable(root)
 
     await rejectLinks(exe)
+    signal?.throwIfAborted()
 
     return new Promise((resolve, reject) => {
       const child = spawn(exe, buildLaunchArgs(config), {

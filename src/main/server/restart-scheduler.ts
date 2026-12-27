@@ -28,8 +28,8 @@ export class RestartScheduler {
     const { settings, logs } = this.deps
     const state = this.deps.state()
 
-    if (!settings.data.settings.autoRestart || this.deps.active()) return
-    const delay = restartDelay(state.restartAttempt, settings.data.settings.restartAttempts)
+    if (!settings.preferences.autoRestart || this.deps.active()) return
+    const delay = restartDelay(state.restartAttempt, settings.preferences.restartAttempts)
 
     if (delay === null) {
       logs.add('Automatic restart limit reached.', 'app', 'WARNING')
@@ -45,7 +45,7 @@ export class RestartScheduler {
     )
     this.timer = setTimeout(() => {
       this.timer = undefined
-      if (!settings.data.settings.autoRestart || this.deps.active()) return
+      if (!settings.preferences.autoRestart || this.deps.active()) return
       void this.deps.action()?.catch((error: unknown) => {
         logs.add(errorMessage(error), 'app', 'ERROR')
         this.schedule()

@@ -1,5 +1,7 @@
 import { app, dialog } from 'electron'
 
+// Native directory integration belongs to the temporary desktop host.
+
 export async function pickDirectory(title: string): Promise<string | null> {
   const response = await dialog.showOpenDialog({
     title,

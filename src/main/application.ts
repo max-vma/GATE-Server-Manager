@@ -1,34 +1,23 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
-
-import { app, shell } from 'electron'
-
-import type { Events } from '../shared/contracts'
 import type { AppInfo, DirectorySelection, InstallationInfo } from '../shared/types'
-import { executable, saved } from './abiotic'
+import { saved } from './abiotic'
+import type { ApplicationDependencies } from './application-dependencies'
+import { ApplicationDirectories } from './application-directories'
 import { BackupService } from './backups'
-import type { DesktopActions } from './commands/desktop-actions'
 import { CommandExecutor } from './commands/executor'
 import { createHandlers } from './commands/handlers'
 import { ConfigurationService } from './configuration'
-import { confirmNonEmptyDirectory, pickDirectory, protectedRoots } from './directories'
-import { diskFree, exists, rejectLinks, writable } from './infra'
+import { exists } from './infra'
 import { InstallationInspector } from './installation'
-import { LogService } from './logging'
+import type { LogService } from './logging'
 import { MonitoringService } from './monitoring'
 import { networkInfo } from './network'
-import { WindowsProcessDriver } from './process-driver'
 import { ServerProcessService } from './server'
-import type { SecretStorage } from './settings'
 import { SettingsService } from './settings'
 import { SteamCmdService } from './steamcmd'
 import { errorMessage, invariant } from './utils/errors'
 import { OperationLock } from './utils/lock'
-import { isDriveRoot, pathsOverlap } from './utils/paths'
 import { WorldsService } from './worlds'
 
-const MIB = 1024 ** 2
-const MIN_FREE_BYTES = 512 * MIB
 const MINUTE_MS = 60_000
 const BACKUP_CHECK_INTERVAL_MS = 30_000
 
@@ -59,30 +48,25 @@ export class Application {
 
   private nextBackup = Date.now()
 
-  constructor(
-    userData: string,
-    resources: string,
-    secure: SecretStorage,
-    integrations: {
-      emit: <K extends keyof Events>(event: K, payload: Events[K]) => void
-      desktop: DesktopActions
-    },
-  ) {
-    const { emit, desktop } = integrations
+  private directories: ApplicationDirectories
 
-    this.settings = new SettingsService(userData, secure)
-    this.logs = new LogService((lines) => emit('logs', lines))
-    this.steam = new SteamCmdService(path.join(userData, 'steamcmd'), this.logs, (progress) =>
+  private closing = false
+
+  private shutdownTask?: Promise<void>
+
+  constructor(private dependencies: ApplicationDependencies) {
+    const { emit, desktop, dataDirectory, secrets, logger, processDriver, version } = dependencies
+
+    this.settings = new SettingsService(dataDirectory, secrets)
+    this.logs = logger
+    this.steam = new SteamCmdService(dependencies.steamDirectory, this.logs, (progress) =>
       emit('progress', progress),
     )
     this.inspector = new InstallationInspector(this.settings, this.steam.directory)
-    this.server = new ServerProcessService(
-      this.settings,
-      new WindowsProcessDriver(path.join(resources, 'process.ps1')),
-      this.logs,
-      (status) => emit('status', status),
+    this.server = new ServerProcessService(this.settings, processDriver, this.logs, (status) =>
+      emit('status', status),
     )
-    this.backups = new BackupService(this.settings, app.getVersion(), this.server.requireStopped)
+    this.backups = new BackupService(this.settings, version, this.server.requireStopped)
     this.worlds = new WorldsService(
       () => this.root,
       () => this.settings.data.config.world,
@@ -103,6 +87,13 @@ export class Application {
       logs: this.logs,
     })
     this.server.restartAction = () => this.commands.execute('server.autorestart', undefined)
+    this.directories = new ApplicationDirectories({
+      settings: this.settings,
+      server: this.server,
+      desktop,
+      protectedDirectories: dependencies.protectedDirectories,
+      invalidate: () => this.inspector.reset(),
+    })
   }
 
   get root(): string {
@@ -112,7 +103,9 @@ export class Application {
   }
 
   async initialize(): Promise<void> {
-    await this.settings.load()
+    if (this.dependencies.initializeSettings)
+      await this.dependencies.initializeSettings(this.settings)
+    else await this.settings.load()
 
     try {
       this.logs.secrets = [this.settings.getConfig().password]
@@ -121,23 +114,26 @@ export class Application {
     }
 
     await this.server.initialize()
+    this.logs.setLevel(this.settings.preferences.logLevel)
     this.monitoring.start()
-    this.nextBackup = Date.now() + this.settings.data.settings.backupIntervalMinutes * MINUTE_MS
+    this.nextBackup = Date.now() + this.settings.preferences.backupIntervalMinutes * MINUTE_MS
     this.scheduler = setInterval(() => {
       void this.scheduledBackup()
     }, BACKUP_CHECK_INTERVAL_MS)
   }
 
   async start(automatic = false): Promise<void> {
+    this.assertOpen()
     this.server.requireStopped()
-    const network = await networkInfo(this.settings.data.config)
+    const network = await networkInfo(this.settings.getConfig(true))
 
     invariant(
       !network.conflicts.length,
       'PORT_IN_USE',
       `UDP ports in use: ${network.conflicts.join(', ')}. Change ports or stop the process using them.`,
     )
-    if (this.settings.data.settings.updateBeforeStart) await this.install('update')
+    if (this.settings.preferences.updateBeforeStart) await this.install('update')
+    this.assertOpen()
     await this.server.start(automatic)
   }
 
@@ -147,6 +143,7 @@ export class Application {
   }
 
   async install(mode: 'install' | 'update' | 'validate'): Promise<void> {
+    this.assertOpen()
     await this.server.ensureStopped()
     const root = this.root
     let inspectionFailure: { error: unknown } | undefined
@@ -154,6 +151,7 @@ export class Application {
     if (await exists(saved(root))) await this.backups.create('update')
 
     try {
+      this.assertOpen()
       await this.steam.run(root, mode !== 'update')
       await this.settings.commit({ ...this.settings.data, updatedAt: new Date().toISOString() })
     } finally {
@@ -176,76 +174,15 @@ export class Application {
   }
 
   async selectDirectory(existing: boolean): Promise<DirectorySelection | null> {
-    this.server.requireStopped()
-    const directory = await pickDirectory(
-      existing ? 'Existing Abiotic Factor server directory' : 'Server installation directory',
-    )
-
-    if (!directory) return null
-    this.checkDirectory(directory)
-    await rejectLinks(directory)
-    await writable(directory)
-    const entries = (await fs.readdir(directory)).length
-    const existingServer = await exists(executable(directory))
-
-    invariant(
-      !existing || existingServer,
-      'EXE_MISSING',
-      'Select the root installation folder containing AbioticFactor/Binaries/Win64/AbioticFactorServer-Win64-Shipping.exe.',
-    )
-    if (entries && !existingServer && !(await confirmNonEmptyDirectory())) return null
-
-    const freeBytes = await diskFree(directory)
-
-    invariant(
-      freeBytes > MIN_FREE_BYTES,
-      'DISK_FULL',
-      'Not enough free space in selected directory.',
-    )
-    await this.settings.commit({ ...this.settings.data, directory })
-    this.inspector.reset()
-    await this.server.initialize()
-
-    return { directory, entries, existingServer, freeBytes }
+    return this.directories.select(existing)
   }
 
   checkDirectory(directory: string): void {
-    invariant(!isDriveRoot(directory), 'UNSAFE_DIRECTORY', 'Select a folder, not a drive root.')
-
-    for (const root of protectedRoots(this.settings.root)) {
-      invariant(
-        !pathsOverlap(directory, root),
-        'UNSAFE_DIRECTORY',
-        'Select a directory outside system folders and application files.',
-      )
-    }
-
-    invariant(
-      !pathsOverlap(directory, this.settings.backupRoot),
-      'UNSAFE_DIRECTORY',
-      'Server and backups must be stored separately.',
-    )
+    this.directories.check(directory)
   }
 
   async chooseBackups(): Promise<string | null> {
-    const folder = await pickDirectory('Backup directory')
-
-    if (!folder) return null
-    await rejectLinks(folder)
-    await writable(folder)
-    invariant(!isDriveRoot(folder), 'UNSAFE_DIRECTORY', 'Select a folder.')
-
-    if (this.settings.data.directory) {
-      invariant(
-        !pathsOverlap(folder, this.root),
-        'NESTED_BACKUPS',
-        'Backup directory must be outside server directory.',
-      )
-    }
-
-    await this.settings.commit({ ...this.settings.data, backupDirectory: folder })
-
-    return folder
+    return this.directories.chooseBackups()
   }
 
   async installationInfo(): Promise<InstallationInfo> {
@@ -254,7 +191,7 @@ export class Application {
 
   info(): AppInfo {
     return {
-      version: app.getVersion(),
+      version: this.dependencies.version,
       userData: this.settings.root,
       backupDirectory: this.settings.backupRoot,
       secureStorage: this.settings.secure,
@@ -265,15 +202,11 @@ export class Application {
   }
 
   async openDirectory(directory: string): Promise<void> {
-    await rejectLinks(directory)
-    invariant(await exists(directory), 'DIRECTORY_MISSING', 'Directory not found.')
-    const error = await shell.openPath(directory)
-
-    invariant(!error, 'OPEN_FAILED', 'Failed to open directory in Explorer.')
+    await this.directories.open(directory)
   }
 
   private async scheduledBackup(): Promise<void> {
-    const prefs = this.settings.data.settings
+    const prefs = this.settings.preferences
 
     if (!prefs.backupEnabled || Date.now() < this.nextBackup || this.lock.busy) return
     this.nextBackup = Date.now() + prefs.backupIntervalMinutes * MINUTE_MS
@@ -297,9 +230,50 @@ export class Application {
   }
 
   dispose(): void {
+    this.closing = true
+    this.commands.close()
+    this.steam.close()
     if (this.scheduler) clearInterval(this.scheduler)
     this.monitoring.dispose()
     this.server.dispose()
     this.logs.dispose()
+  }
+
+  shutdown(): Promise<void> {
+    this.shutdownTask ??= this.drain()
+
+    return this.shutdownTask
+  }
+
+  private async drain(): Promise<void> {
+    this.closing = true
+    this.commands.close()
+    if (this.scheduler) clearInterval(this.scheduler)
+    this.steam.close()
+    this.server.dispose()
+    await Promise.all([this.lock.waitForIdle(), this.monitoring.stop()])
+
+    if (this.server.active) {
+      try {
+        await this.server.inspect()
+      } catch (error) {
+        this.logs.add(`Exit process inspection: ${errorMessage(error)}`, 'app', 'WARNING')
+      }
+    }
+
+    if (this.server.active && !this.server.identity) {
+      this.logs.add(
+        'Process identity is unconfirmed; manager exit does not terminate or adopt this process.',
+        'app',
+        'WARNING',
+      )
+    }
+
+    this.server.dispose()
+    await this.logs.close()
+  }
+
+  private assertOpen(): void {
+    invariant(!this.closing, 'BACKEND_STOPPING', 'Manager is shutting down.')
   }
 }

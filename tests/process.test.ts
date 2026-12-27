@@ -11,7 +11,6 @@ import { SettingsService } from '../src/main/settings'
 import { ControlledDriver } from './fixtures/controlled-driver'
 import { temporaryDirectory } from './fixtures/temporary-directory'
 
-vi.mock('electron-log/main', () => ({ default: { info: vi.fn() } }))
 vi.mock('../src/main/network/upnp', () => ({
   UPnPService: class {
     start = vi.fn()
@@ -29,6 +28,7 @@ let settings: SettingsService
 beforeEach(async () => {
   temp = await temporaryDirectory('gate-process-')
   settings = new SettingsService(path.join(temp, 'prefs'), {
+    id: 'test-unavailable',
     isAvailable: async () => false,
     encrypt: async () => {
       throw new Error('unavailable')

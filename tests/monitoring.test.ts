@@ -9,7 +9,6 @@ import { SettingsService } from '../src/main/settings'
 import { defaultServerConfig } from '../src/shared/schemas'
 import { testSecrets } from './fixtures/storage'
 
-vi.mock('electron-log/main', () => ({ default: { info: vi.fn() } }))
 vi.mock('../src/main/network', () => ({ queryPlayers: vi.fn() }))
 
 let server: ServerProcessService

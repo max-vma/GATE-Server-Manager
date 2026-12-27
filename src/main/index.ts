@@ -2,29 +2,20 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import {
-  app,
-  type BrowserWindow,
-  dialog,
-  Menu,
-  nativeImage,
-  Notification,
-  safeStorage,
-  Tray,
-} from 'electron'
-import log from 'electron-log/main'
+import { app, type BrowserWindow, dialog, Menu, nativeImage, Notification, Tray } from 'electron'
 
 import type { Events } from '../shared/contracts'
-import { Application } from './application'
+import type { Application } from './application'
+import { createDesktopApplication } from './bootstrap/application'
 import { registerIpc } from './ipc'
-import { desktopActions } from './ipc/desktop-actions'
+import type { ApplicationRuntime } from './runtime'
 import {
   configureSession,
   isTrustedUrl,
   registerGateProtocol,
   registerGateScheme,
 } from './security'
-import { errorMessage } from './utils/errors'
+import { errorMessage, redact } from './utils/errors'
 import {
   APP_ICON,
   APP_TITLE,
@@ -48,6 +39,8 @@ if (!app.isPackaged && testUserData) app.setPath('userData', path.resolve(testUs
 let window: BrowserWindow | undefined
 let tray: Tray | undefined
 let core: Application | undefined
+let runtime: ApplicationRuntime | undefined
+let startingRuntime: Promise<ApplicationRuntime> | undefined
 let quitting = false
 let prompting = false
 
@@ -61,6 +54,7 @@ function show(route?: string): void {
 
 function run(action: () => Promise<unknown>): void {
   void action().catch((error: unknown) => {
+    if (quitting) return
     core?.logs.add(errorMessage(error, String(error)), 'app', 'ERROR')
     void dialog.showMessageBox({ type: 'error', message: errorMessage(error, 'Ошибка операции') })
   })
@@ -137,30 +131,27 @@ async function requestQuit(): Promise<void> {
 
     if (core?.server.active && !(await confirmLeaveActiveServer(core))) return
     quitting = true
-    core?.dispose()
-    tray?.destroy()
-    setImmediate(() => app.quit())
+    const currentRuntime = runtime ?? (await startingRuntime)
+
+    await currentRuntime?.shutdown()
+  } catch {
+    dialog.showErrorBox(
+      'GATE: завершение',
+      'Не удалось завершить очистку ресурсов или сохранить журнал. Игра принудительно не останавливалась.',
+    )
   } finally {
     prompting = false
+
+    if (quitting) {
+      tray?.destroy()
+      setImmediate(() => app.quit())
+    }
   }
 }
 
 function forwardEvent<K extends keyof Events>(event: K, payload: Events[K]): void {
   if (window && !window.isDestroyed()) window.webContents.send(`gate:event:${event}`, payload)
   if (event === 'status') updateTray()
-}
-
-function createCore(): Application {
-  return new Application(
-    app.getPath('userData'),
-    resources,
-    {
-      isAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
-      encrypt: (value) => safeStorage.encryptStringAsync(value),
-      decrypt: async (value) => (await safeStorage.decryptStringAsync(value)).result,
-    },
-    { emit: forwardEvent, desktop: desktopActions },
-  )
 }
 
 function createTray(): Tray {
@@ -176,7 +167,7 @@ function closeBehavior(target: BrowserWindow): void {
   target.on('close', (event) => {
     if (quitting) return
     event.preventDefault()
-    if (core?.settings.data.settings.closeToTray) target.hide()
+    if (core?.settings.preferences.closeToTray) target.hide()
     else void requestQuit()
   })
 }
@@ -189,7 +180,7 @@ function logRecoveredSettings(current: Application): void {
     'WARNING',
   )
 
-  if (current.settings.data.settings.notifications && Notification.isSupported()) {
+  if (current.settings.preferences.notifications && Notification.isSupported()) {
     new Notification({
       title: APP_TITLE,
       body: 'Настройки восстановлены после повреждения. Проверьте конфигурацию.',
@@ -198,22 +189,27 @@ function logRecoveredSettings(current: Application): void {
 }
 
 function autoStart(current: Application): void {
-  if (!current.settings.data.settings.startServerOnLaunch || current.server.active) return
+  if (!current.settings.preferences.startServerOnLaunch || current.server.active) return
   run(() => current.commands.execute('server.start', undefined))
 }
 
 async function bootstrap(): Promise<void> {
   app.setAppUserModelId(APP_USER_MODEL_ID)
-  log.initialize()
-  log.transports.file.resolvePathFn = () => path.join(app.getPath('userData'), 'logs', 'main.log')
   configureSession(devUrl)
   registerGateProtocol()
   await fs.mkdir(app.getPath('userData'), { recursive: true })
-  const current = createCore()
+  startingRuntime = createDesktopApplication(resources, forwardEvent)
+  runtime = await startingRuntime
+
+  if (quitting) {
+    await runtime.shutdown()
+
+    return
+  }
+
+  const current = runtime.application
 
   core = current
-  await current.initialize()
-  log.transports.file.level = current.settings.data.settings.logLevel
   const mainWindow = createMainWindow(resources, path.join(dirname, '../preload/index.cjs'))
 
   window = mainWindow
@@ -245,9 +241,16 @@ function registerAppEvents(): void {
   })
 }
 
-function handleStartupError(error: unknown): void {
-  log.error(error)
-  dialog.showErrorBox('GATE: ошибка запуска', errorMessage(error, String(error)))
+async function handleStartupError(error: unknown): Promise<void> {
+  core?.logs.add(errorMessage(error), 'app', 'ERROR')
+
+  try {
+    await runtime?.shutdown()
+  } catch {
+    // Show the original startup failure; shutdown already attempted to drain resources.
+  }
+
+  dialog.showErrorBox('GATE: ошибка запуска', redact(errorMessage(error), core?.logs.secrets))
   quitting = true
   app.quit()
 }

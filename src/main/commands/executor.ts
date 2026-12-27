@@ -1,6 +1,6 @@
 import type { Result } from '../../shared/types'
 import type { LogService } from '../logging'
-import { AppError } from '../utils/errors'
+import { AppError, invariant } from '../utils/errors'
 import type { OperationLock } from '../utils/lock'
 import {
   type Command,
@@ -19,6 +19,8 @@ interface CommandRuntime {
 }
 
 export class CommandExecutor {
+  private closing = false
+
   constructor(
     private handlers: CommandHandlers,
     private runtime: CommandRuntime,
@@ -29,6 +31,11 @@ export class CommandExecutor {
     payload: unknown,
   ): Promise<Result<CommandOutputs[K]>> {
     try {
+      invariant(
+        !this.closing || command === 'installation.cancel',
+        'BACKEND_STOPPING',
+        'Manager is shutting down.',
+      )
       const input = commandInputs[command].parse(payload) as CommandInput<K>
       const policy = commandPolicy(command)
 
@@ -58,5 +65,9 @@ export class CommandExecutor {
 
   failure(command: string, error: unknown, payload?: unknown): Result<never> {
     return errorResult(this.runtime.logs, command, error, payload)
+  }
+
+  close(): void {
+    this.closing = true
   }
 }

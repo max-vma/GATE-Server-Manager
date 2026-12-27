@@ -21,7 +21,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:electron": "playwright test",
-    "build": "pnpm typecheck && electron-vite build",
+    "build": "pnpm typecheck && electron-vite build && pnpm build:backend",
+    "build:backend": "vite build --config vite.backend.config.ts",
+    "backend": "node out/backend/index.js",
     "dist:win": "pnpm build && electron-builder --win nsis --x64",
     "preview": "electron-vite preview"
   },
@@ -36,7 +38,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "crc-32": "^1.2.2",
-    "electron-log": "^5.4.4",
     "gamedig": "^5.3.3",
     "i18next": "^27.2.16",
     "lucide-react": "^1.94.0",

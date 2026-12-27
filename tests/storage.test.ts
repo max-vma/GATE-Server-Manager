@@ -25,7 +25,7 @@ afterEach(async () => {
 })
 describe('persistent configuration', () => {
   it('migrates old schema, rejects future schema, never writes plaintext passwords', async () => {
-    expect(migrateSettings({ schemaVersion: 0, settings: {}, config: {} }).schemaVersion).toBe(1)
+    expect(migrateSettings({ schemaVersion: 0, settings: {}, config: {} }).schemaVersion).toBe(2)
     expect(() => migrateSettings({ schemaVersion: 100, settings: {}, config: {} })).toThrow()
     const settings = new SettingsService(temp, secrets)
     await settings.saveConfig({ ...defaultServerConfig, password: 'my-local-secret' })
@@ -37,7 +37,7 @@ describe('persistent configuration', () => {
     const unavailable = new SettingsService(temp, { ...secrets, isAvailable: async () => false })
     await expect(
       unavailable.saveConfig({ ...defaultServerConfig, password: 'secret' }),
-    ).rejects.toThrow('safeStorage')
+    ).rejects.toMatchObject({ code: 'SECRET_UNAVAILABLE' })
   })
   it('preserves corrupt settings and recovers last valid backup', async () => {
     const settings = new SettingsService(temp, secrets)

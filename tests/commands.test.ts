@@ -7,6 +7,7 @@ import { executable, logs, saved } from '../src/main/abiotic'
 import { Application } from '../src/main/application'
 import { commandPolicy } from '../src/main/commands/contracts'
 import { atomicWrite } from '../src/main/infra/filesystem'
+import { LogService } from '../src/main/logging'
 import { WindowsProcessDriver } from '../src/main/process-driver'
 import { AppError } from '../src/main/utils/errors'
 import { inputs } from '../src/shared/contracts'
@@ -15,8 +16,6 @@ import { ControlledDriver } from './fixtures/controlled-driver'
 import { testSecrets } from './fixtures/storage'
 import { temporaryDirectory } from './fixtures/temporary-directory'
 
-vi.mock('electron', () => ({ app: { getVersion: () => '0.1.0' } }))
-vi.mock('electron-log/main', () => ({ default: { info: vi.fn() } }))
 vi.mock('../src/main/network', () => ({
   networkInfo: vi.fn(async () => ({ conflicts: [] })),
   queryPlayers: vi.fn(),
@@ -45,7 +44,14 @@ beforeEach(async () => {
   vi.spyOn(WindowsProcessDriver.prototype, 'terminate').mockImplementation((id) =>
     driver.terminate(id),
   )
-  core = new Application(path.join(temp, 'prefs'), temp, testSecrets, {
+  core = new Application({
+    dataDirectory: path.join(temp, 'prefs'),
+    steamDirectory: path.join(temp, 'steamcmd'),
+    version: '0.1.0',
+    protectedDirectories: [],
+    processDriver: new WindowsProcessDriver('unused-fixture'),
+    secrets: testSecrets,
+    logger: new LogService(() => {}),
     emit: () => {},
     desktop: silentDesktop,
   })
@@ -62,6 +68,47 @@ afterEach(async () => {
 })
 
 describe('shared command execution on real application services', () => {
+  it('does not apply OS settings when an external settings edit rejects the transaction', async () => {
+    const apply = vi.spyOn(silentDesktop, 'applySettings')
+    await fs.writeFile(
+      path.join(core.settings.root, 'settings.json'),
+      JSON.stringify({
+        ...core.settings.data,
+        config: { ...core.settings.data.config, name: 'external fixture edit' },
+      }),
+    )
+    expect(
+      await core.commands.result('settings.save', {
+        ...core.settings.preferences,
+        launchAtLogin: true,
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'EXTERNAL_CHANGE' } })
+    expect(apply).not.toHaveBeenCalled()
+  })
+
+  it('requires a known password before update-before-start can touch installation files', async () => {
+    await core.settings.commit({
+      ...core.settings.data,
+      passwordRequired: true,
+      backend: { ...core.settings.data.backend, updateBeforeStart: true },
+    })
+    const install = vi
+      .spyOn(core.steam, 'run')
+      .mockRejectedValue(new Error('Unexpected installation attempt'))
+    expect(await core.commands.result('server.start', undefined)).toMatchObject({
+      ok: false,
+      error: { code: 'SECRET_LOCKED' },
+    })
+    expect(install).not.toHaveBeenCalled()
+  })
+
+  it('marks an attached existing installation as requiring password confirmation', async () => {
+    vi.spyOn(silentDesktop, 'pickDirectory').mockResolvedValue(core.root)
+    await core.commands.execute('installation.detectExistingServer', undefined)
+    expect(core.settings.secretLocked).toBe(true)
+    expect(core.settings.data.passwordRequired).toBe(true)
+  })
+
   it('validates before invoking services and exposes no internal commands in public contracts', async () => {
     const save = vi.spyOn(core.settings, 'saveConfig')
     const invalid = await core.commands.result('configuration.save', { command: 'whoami' })
@@ -239,7 +286,7 @@ describe('shared command execution on real application services', () => {
   )
 
   it('starts and autorestarts through the same update-before-start scenario without nested locks', async () => {
-    await core.settings.saveSettings({ ...core.settings.data.settings, updateBeforeStart: true })
+    await core.settings.saveSettings({ ...core.settings.preferences, updateBeforeStart: true })
     const steam = vi.spyOn(core.steam, 'run').mockResolvedValue(undefined)
     const tail = vi.spyOn(core.logs, 'tail')
     await core.commands.execute('server.start', undefined)
@@ -255,7 +302,7 @@ describe('shared command execution on real application services', () => {
   })
 
   it('uses the common start scenario for inactive restart and never treats force-kill as a safe restart', async () => {
-    await core.settings.saveSettings({ ...core.settings.data.settings, updateBeforeStart: true })
+    await core.settings.saveSettings({ ...core.settings.preferences, updateBeforeStart: true })
     const steam = vi.spyOn(core.steam, 'run').mockResolvedValue(undefined)
     await core.commands.execute('server.restart', undefined)
     await core.server.inspect()
