@@ -17,10 +17,34 @@ export const backendConfigurationSchema = z
     migrateFrom: absoluteDirectory.optional(),
     serverDirectory: absoluteDirectory.optional(),
     backupDirectory: absoluteDirectory.optional(),
+    http: z
+      .object({
+        host: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),
+        port: z.number().int().min(1024).max(65535).default(3210),
+        allowRemote: z.boolean().default(false),
+        publicOrigin: z
+          .string()
+          .url()
+          .refine((value) => {
+            const url = new URL(value)
+
+            return (
+              url.protocol === 'https:' && url.origin === value && !url.username && !url.password
+            )
+          })
+          .optional(),
+      })
+      .strict()
+      .refine(
+        (http) => http.host === '127.0.0.1' || (http.allowRemote && http.publicOrigin),
+        'Remote access requires explicit consent and an HTTPS public origin.',
+      )
+      .optional(),
   })
   .strict()
 
 export type BackendConfiguration = z.infer<typeof backendConfigurationSchema>
+export type HttpConfiguration = NonNullable<BackendConfiguration['http']>
 
 export async function readBackendConfiguration(args: string[]): Promise<BackendConfiguration> {
   invariant(

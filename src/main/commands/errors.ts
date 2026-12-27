@@ -28,6 +28,16 @@ export function errorResult(
   const secrets = [...logs.secrets]
 
   if (
+    command === 'web.password.change' &&
+    typeof payload === 'object' &&
+    payload !== null &&
+    'value' in payload &&
+    typeof payload.value === 'string'
+  ) {
+    secrets.push(payload.value)
+  }
+
+  if (
     command === 'configuration.save' &&
     typeof payload === 'object' &&
     payload !== null &&

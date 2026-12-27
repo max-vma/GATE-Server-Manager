@@ -6,7 +6,7 @@
 - [x] Этап 1: единое ядро и общий слой выполнения команд.
 - [x] Этап 2: независимый Windows backend.
 - [x] Этап 3: хранилище и миграция данных.
-- [ ] Этап 4: HTTP/SSE и административный доступ.
+- [x] Этап 4: HTTP/SSE и административный доступ.
 - [ ] Этап 5: React в браузере.
 - [ ] Этап 6: Windows portable/tray.
 - [ ] Этап 7: Windows-приёмка и удаление Electron.
@@ -46,3 +46,14 @@ Electron E2E — 2/2. DPAPI, миграция данных, HTTP/SSE и portable
 149 тестов, lint (0 ошибок/предупреждений), typecheck/build и Electron E2E 2/2 прошли.
 Остались исходный долг форматирования в 74 файлах и renderer-чанк 585.99 kB.
 Работа остановлена на границе этапа 3; HTTP/SSE и этап 4 не начаты.
+
+Этап 4 завершён: Fastify HTTP API, административная настройка по локальному токену,
+серверные cookie-сессии, Host/Origin/CSRF, общий реестр web-команд и исполнитель ядра.
+Пароль игры не выдаётся через HTTP; отдельная команда различает keep/replace/clear.
+Операции имеют ID, результат, прогресс и отмену SteamCMD; запросы дедуплицируются в runtime.
+SSE имеет bounded replay, heartbeat, snapshot cursor и resync.
+Отчёт: [docs/WEB_MIGRATION_STAGE_4.md](docs/WEB_MIGRATION_STAGE_4.md),
+протокол: [docs/HTTP_API.md](docs/HTTP_API.md).
+169 тестов в 23 файлах, lint (0 ошибок/предупреждений), typecheck/build и Electron E2E 2/2 прошли.
+format:check сохраняет исходный долг в 74 файлах; renderer-чанк — 585.99 kB.
+Работа остановлена на границе этапа 4. Браузерный React UI, файловый обмен и этап 5 не начаты.

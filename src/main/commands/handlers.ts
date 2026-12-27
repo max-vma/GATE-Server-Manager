@@ -10,6 +10,7 @@ import { networkInfo } from '../network'
 import { invariant } from '../utils/errors'
 import type { CommandHandlers } from './contracts'
 import type { DesktopActions } from './desktop-actions'
+import { webHandlers } from './web-handlers'
 
 const MAX_INI_BYTES = 2 * 1024 ** 2
 
@@ -264,6 +265,7 @@ function settingsHandlers(
 export function createHandlers(core: Application, desktop: DesktopActions): CommandHandlers {
   return {
     ...appHandlers(core),
+    ...webHandlers(core),
     ...serverHandlers(core, desktop),
     ...installationHandlers(core),
     ...configurationHandlers(core),

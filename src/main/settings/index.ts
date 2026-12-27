@@ -96,6 +96,10 @@ export class SettingsService {
     this.data = validated
   }
 
+  async changePassword(password: string): Promise<void> {
+    await this.writeConfig({ ...this.data.config, password })
+  }
+
   async saveConfig(config: ServerConfig): Promise<ServerConfig> {
     const parsed = serverConfigSchema.parse(config)
 
@@ -105,6 +109,12 @@ export class SettingsService {
         'Stored password unavailable. Enter a new password to replace it.',
       )
     }
+
+    return this.writeConfig(parsed)
+  }
+
+  private async writeConfig(config: ServerConfig): Promise<ServerConfig> {
+    const parsed = serverConfigSchema.parse(config)
 
     this.available = await this.secrets.isAvailable()
 

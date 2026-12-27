@@ -5,7 +5,7 @@ import { AppError } from '../main/utils/errors'
 import { readBackendConfiguration } from './configuration'
 import { startBackend } from './start'
 
-// No server, API or game process is started merely by initializing this entry point.
+// HTTP is started, but no game process or Steam depot is started on entry.
 const resources = path.join(path.dirname(fileURLToPath(import.meta.url)), 'resources')
 let stopping = false
 const started = readBackendConfiguration(process.argv.slice(2)).then((config) =>

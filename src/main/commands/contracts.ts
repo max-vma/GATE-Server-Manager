@@ -1,15 +1,17 @@
 import { z } from 'zod'
 
 import { inputs, type Outputs } from '../../shared/contracts'
+import { webInputs, type WebOnlyOutputs } from '../../shared/web-contracts'
 
 // Internal commands are not exposed through preload or IPC.
 export const commandInputs = {
   ...inputs,
+  ...webInputs,
   'server.autorestart': z.undefined(),
   'backups.scheduled': z.undefined(),
 } as const
 
-export interface CommandOutputs extends Outputs {
+export interface CommandOutputs extends Outputs, WebOnlyOutputs {
   'server.autorestart': void
   'backups.scheduled': Outputs['backups.create']
 }
@@ -21,6 +23,8 @@ export type CommandHandlers = {
 }
 
 const UNLOCKED: ReadonlySet<Command> = new Set<Command>([
+  'web.snapshot',
+  'web.configuration.get',
   'app.snapshot',
   'app.info',
   'server.getStatus',
@@ -39,6 +43,8 @@ const UNLOCKED: ReadonlySet<Command> = new Set<Command>([
 ])
 
 const STOPPED: ReadonlySet<Command> = new Set<Command>([
+  'web.worlds.delete',
+  'web.backups.restore',
   'server.start',
   'server.autorestart',
   'installation.install',

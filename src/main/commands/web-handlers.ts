@@ -1,0 +1,81 @@
+import type { InstallationInfo, InstallProgress } from '../../shared/types'
+import type { PublicConfig, WebOnlyOutputs } from '../../shared/web-contracts'
+import type { Application } from '../application'
+import type { CommandHandlers } from './contracts'
+
+export function publicConfig(core: Application): PublicConfig {
+  const config = core.settings.data.config
+
+  return {
+    name: config.name,
+    maxPlayers: config.maxPlayers,
+    port: config.port,
+    queryPort: config.queryPort,
+    world: config.world,
+    lanOnly: config.lanOnly,
+    passwordSet: Boolean(core.settings.data.secret) || core.settings.data.passwordRequired,
+    passwordLocked: core.settings.secretLocked,
+  }
+}
+
+export function webHandlers(core: Application): Pick<CommandHandlers, keyof WebOnlyOutputs> {
+  return {
+    'web.server.stop': () => core.server.stop(),
+    'web.server.restart': () => core.restart(),
+    'web.server.forceStop': () => core.server.forceStop(),
+    'web.worlds.delete': ({ id }) => core.worlds.delete(id),
+    'web.backups.restore': ({ id }) => core.backups.restore(id),
+    'web.backups.delete': ({ id }) => core.backups.delete(id),
+    'web.snapshot': async () => {
+      const installation = await core.installationInfo()
+
+      return publicSnapshot(core, installation)
+    },
+    'web.configuration.get': () => publicConfig(core),
+    'web.configuration.save': async (config) => {
+      // Keep the envelope verbatim, including when the secret is locked.
+      await core.settings.commit({ ...core.settings.data, config: { ...config, password: '' } })
+
+      return publicConfig(core)
+    },
+    'web.password.change': async (change) => {
+      if (change.action === 'keep') {
+        return publicConfig(core)
+      }
+
+      const password = change.action === 'replace' ? change.value : ''
+
+      if (password) {
+        core.logs.secrets = [...new Set([...core.logs.secrets, password])]
+      }
+
+      await core.settings.changePassword(password)
+
+      return publicConfig(core)
+    },
+  }
+}
+
+// Synchronous projection: the HTTP host captures its event cursor in the same JS turn.
+export function publicSnapshot(
+  core: Application,
+  installation: InstallationInfo,
+): WebOnlyOutputs['web.snapshot'] {
+  return {
+    server: { ...core.server.state },
+    config: publicConfig(core),
+    settings: core.settings.preferences,
+    installation,
+    progress: publicProgress(core.steam.progress),
+    app: core.info(),
+    logs: core.logs.lines.slice(),
+    metrics: core.monitoring.history.slice(),
+  }
+}
+
+export function publicProgress(progress: InstallProgress): InstallProgress {
+  return {
+    ...progress,
+    error: progress.error ? 'Operation failed. Check backend logs.' : undefined,
+  }
+}

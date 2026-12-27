@@ -1,5 +1,47 @@
 # Контекст проекта
 
+## 2026-12-28 — веб-миграция, этап 4
+
+Этап 4 завершён. Отчёт: [docs/WEB_MIGRATION_STAGE_4.md](docs/WEB_MIGRATION_STAGE_4.md).
+API/настройка: [docs/HTTP_API.md](docs/HTTP_API.md). Следующий этап — React в браузере.
+Работа остановлена на границе этапа 4; этап 5 не начат.
+
+Node backend по умолчанию слушает 127.0.0.1:3210. Fastify logger отключён; HTTP использует
+строгий allowlist из shared/web-contracts и общий CommandExecutor/OperationLock.
+Desktop IPC остаётся совместимым и не получает web-команды автоматически.
+Первичная настройка требует admin-setup-token из локального dataDirectory; токен не печатается.
+admin.json хранит scrypt hash/salt. Сессии серверные, 8 часов, HttpOnly/SameSite=Strict,
+Secure при HTTPS publicOrigin. Host/Origin/Fetch Metadata и CSRF проверяются, CORS нет.
+Лимиты: 5 auth-попыток/минуту, 32 сессии, JSON 64 KiB, 16 SSE-подключений.
+Удалённое прослушивание требует allowRemote и HTTPS publicOrigin; TLS обеспечивает proxy.
+
+HTTP snapshot/config не выдают password/ciphertext. Сохранение обычных полей не меняет
+envelope даже при SECRET_LOCKED. web.password.change различает keep/replace/clear;
+clear требует confirmed:true и может явно снять требование неизвестного секрета.
+Новые destructive web-команды требуют подтверждение и повторно проверяют состояние в ядре.
+Force-stop не объявляется безопасным сохранением. Подробности ошибок остаются в локальном логе.
+
+Каждая mutation получает requestId/operationId, статус, result, у SteamCMD — progress/отмену.
+История в памяти: 1000 записей, порог результатов 16 MiB, один резервный слот отмены;
+dedup-записи не вытесняются. Вход хранится как SHA-256 fingerprint без plaintext-пароля.
+Все command POST требуют X-GATE-Instance; после рестарта старый запрос отклоняется.
+GET /api/requests/:id позволяет проверить потерянный ответ без повтора операции.
+Это не персистентный журнал: после рестарта нужно сверять фактическое состояние.
+
+SSE: 256 кадров/1 MiB, монотонные id, heartbeat 15 s, Last-Event-ID, resync при потере окна.
+Snapshot захватывается с курсором синхронно после installation inspection; logSequence
+позволяет отбросить уже включённые, но позже опубликованные batch-строки logger.
+Сессия проверяется перед событием/heartbeat; slow consumer отключается без бесконечной очереди.
+HTTP close и runtime drain идут параллельно, чтобы shutdown отменял принадлежащий SteamCMD.
+
+Проверки: 169 тестов в 23 файлах, включая 20 новых HTTP/SSE/operation-тестов и настоящий
+loopback SSE; lint — 0 ошибок/предупреждений, typecheck/build, Electron E2E — 2/2.
+format:check по-прежнему сообщает о 74 исходных файлах; изменённый код отформатирован.
+Сохраняется предупреждение renderer-чанка 585.99 kB. git diff --check — код 0.
+Настоящая игра/depot/пользовательские saves и настройки ОС/сети не использовались/не менялись.
+HTTPS reverse proxy проверен только на уровне конфигурации/cookie, не как реальный TLS-деплой.
+Upload/download endpoints отсутствуют до этапа 5; native dialogs/произвольные пути не открыты.
+
 ## 2026-12-27 — веб-миграция, этап 3
 
 Этап 3 завершён. Отчёт: [docs/WEB_MIGRATION_STAGE_3.md](docs/WEB_MIGRATION_STAGE_3.md).
