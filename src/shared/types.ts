@@ -2,12 +2,10 @@ import type { BackupManifest, ServerConfig, Settings } from './schemas'
 
 export type ServerStatus =
   | 'not_installed'
-  | 'installing'
   | 'stopped'
   | 'starting'
   | 'running'
   | 'stopping'
-  | 'updating'
   | 'crashed'
   | 'error'
   | 'unknown'

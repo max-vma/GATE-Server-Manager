@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import { StringDecoder } from 'node:string_decoder'
 
 import type { InstallProgress } from '../../shared/types'
-import { APP_ID, STEAMCMD_URL } from '../abiotic/constants'
+import { APP_ID, executable, STEAMCMD_URL } from '../abiotic'
 import { extractArchive } from '../infra/archives'
 import { diskFree, exists, rejectLinks, writable } from '../infra/filesystem'
 import type { LogService } from '../logging'
@@ -119,20 +119,7 @@ export class SteamCmdService {
 
       controller.signal.throwIfAborted()
       invariant(
-        installationSucceeded(
-          code,
-          state.success,
-          state.failed,
-          await exists(
-            path.join(
-              target,
-              'AbioticFactor',
-              'Binaries',
-              'Win64',
-              'AbioticFactorServer-Win64-Shipping.exe',
-            ),
-          ),
-        ),
+        installationSucceeded(code, state.success, state.failed, await exists(executable(target))),
         'INSTALL_FAILED',
         'SteamCMD did not confirm successful installation. Check log, network, and free space.',
       )

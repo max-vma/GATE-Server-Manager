@@ -1,0 +1,62 @@
+import type { Result } from '../../shared/types'
+import type { LogService } from '../logging'
+import { AppError } from '../utils/errors'
+import type { OperationLock } from '../utils/lock'
+import {
+  type Command,
+  type CommandHandlers,
+  type CommandInput,
+  commandInputs,
+  type CommandOutputs,
+  commandPolicy,
+} from './contracts'
+import { errorResult } from './errors'
+
+interface CommandRuntime {
+  lock: OperationLock
+  ensureStopped: () => Promise<void>
+  logs: Pick<LogService, 'secrets' | 'add'>
+}
+
+export class CommandExecutor {
+  constructor(
+    private handlers: CommandHandlers,
+    private runtime: CommandRuntime,
+  ) {}
+
+  async result<K extends Command>(
+    command: K,
+    payload: unknown,
+  ): Promise<Result<CommandOutputs[K]>> {
+    try {
+      const input = commandInputs[command].parse(payload) as CommandInput<K>
+      const policy = commandPolicy(command)
+
+      const invoke = async (): Promise<CommandOutputs[K]> => {
+        if (policy.stopped) await this.runtime.ensureStopped()
+
+        return await this.handlers[command](input)
+      }
+
+      const data = policy.locked ? await this.runtime.lock.run(command, invoke) : await invoke()
+
+      return { ok: true, data }
+    } catch (error) {
+      return this.failure(command, error, payload)
+    }
+  }
+
+  async execute<K extends Command>(command: K, input: CommandInput<K>): Promise<CommandOutputs[K]> {
+    const result = await this.result(command, input)
+
+    if (!result.ok) {
+      throw new AppError(result.error.code, result.error.message, result.error.details)
+    }
+
+    return result.data
+  }
+
+  failure(command: string, error: unknown, payload?: unknown): Result<never> {
+    return errorResult(this.runtime.logs, command, error, payload)
+  }
+}

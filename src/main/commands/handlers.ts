@@ -1,18 +1,15 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { app } from 'electron'
-import log from 'electron-log/main'
-
 import type { Channel, Input, Outputs } from '../../shared/contracts'
 import { defaultServerConfig } from '../../shared/schemas'
 import type { Application } from '../application'
-import { copyArchive } from '../services/archives'
-import { atomicWrite, exists } from '../services/filesystem'
-import { networkInfo } from '../services/network'
+import { copyArchive } from '../infra/archives'
+import { atomicWrite, exists } from '../infra/filesystem'
+import { networkInfo } from '../network'
 import { invariant } from '../utils/errors'
-import { confirm, openDialog, saveDialog } from './dialogs'
-import { confirmServerStop } from './server-stop'
+import type { CommandHandlers } from './contracts'
+import type { DesktopActions } from './desktop-actions'
 
 const MAX_INI_BYTES = 2 * 1024 ** 2
 
@@ -48,14 +45,15 @@ function appHandlers(
 
 function serverHandlers(
   core: Application,
+  desktop: DesktopActions,
 ): HandlerGroup<
   'server.start' | 'server.stop' | 'server.restart' | 'server.forceStop' | 'server.getStatus'
 > {
   return {
     'server.start': () => core.start(),
-    'server.stop': () => confirmServerStop(core.server),
-    'server.restart': () => core.server.restart(),
-    'server.forceStop': () => confirmServerStop(core.server),
+    'server.stop': () => desktop.confirmServerStop(core.server),
+    'server.restart': () => core.restart(),
+    'server.forceStop': () => desktop.confirmServerStop(core.server),
     'server.getStatus': () => core.server.state,
   }
 }
@@ -102,14 +100,16 @@ function configurationHandlers(
 
 function sandboxHandlers(
   core: Application,
+  desktop: DesktopActions,
 ): HandlerGroup<'sandbox.get' | 'sandbox.save' | 'sandbox.import' | 'sandbox.export'> {
   return {
     'sandbox.get': () => core.configuration.getSandbox(),
     'sandbox.save': (values) => core.configuration.saveSandbox(values),
     'sandbox.import': async () => {
-      const file = await openDialog('ini')
+      const file = await desktop.openDialog('ini')
 
       if (!file) return null
+      await core.server.ensureStopped()
       invariant(
         (await fs.stat(file)).size < MAX_INI_BYTES,
         'INI_TOO_LARGE',
@@ -119,7 +119,7 @@ function sandboxHandlers(
       return core.configuration.importSandbox(await fs.readFile(file, 'utf8'))
     },
     'sandbox.export': async () => {
-      const file = await saveDialog('SandboxSettings.ini', 'ini')
+      const file = await desktop.saveDialog('SandboxSettings.ini', 'ini')
 
       if (file) await atomicWrite(file, (await core.configuration.getSandbox()).source)
     },
@@ -128,6 +128,7 @@ function sandboxHandlers(
 
 function worldsHandlers(
   core: Application,
+  desktop: DesktopActions,
 ): HandlerGroup<
   | 'worlds.list'
   | 'worlds.import'
@@ -139,20 +140,29 @@ function worldsHandlers(
   return {
     'worlds.list': () => core.worlds.list(),
     'worlds.import': async () => {
-      const file = await openDialog('zip')
+      const file = await desktop.openDialog('zip')
 
-      if (file) await core.worlds.import(file)
+      if (file) {
+        await core.server.ensureStopped()
+        await core.worlds.import(file)
+      }
     },
     'worlds.export': async (id) => {
-      const file = await saveDialog(`${id}.zip`, 'zip')
+      const file = await desktop.saveDialog(`${id}.zip`, 'zip')
 
-      if (file) await core.worlds.export(id, file)
+      if (file) {
+        await core.server.ensureStopped()
+        await core.worlds.export(id, file)
+      }
     },
     'worlds.copy': (id) => core.worlds.copy(id),
     'worlds.delete': async (id) => {
       const message = `Удалить мир «${id}»? Сначала будет создана резервная копия Saved.`
 
-      if (await confirm(message)) await core.worlds.delete(id)
+      if (await desktop.confirm(message)) {
+        await core.server.ensureStopped()
+        await core.worlds.delete(id)
+      }
     },
     'worlds.open': (id) => core.openDirectory(core.worlds.resolve(id)),
   }
@@ -160,6 +170,7 @@ function worldsHandlers(
 
 function backupHandlers(
   core: Application,
+  desktop: DesktopActions,
 ): HandlerGroup<
   | 'backups.list'
   | 'backups.create'
@@ -175,13 +186,17 @@ function backupHandlers(
       const message =
         'Восстановить Saved из резервной копии? Текущие данные будут предварительно скопированы. Сервер должен быть остановлен.'
 
-      if (await confirm(message)) await core.backups.restore(id)
+      if (await desktop.confirm(message)) {
+        await core.server.ensureStopped()
+        await core.backups.restore(id)
+      }
     },
     'backups.delete': async (id) => {
-      if (await confirm('Удалить эту резервную копию безвозвратно?')) await core.backups.delete(id)
+      if (await desktop.confirm('Удалить эту резервную копию безвозвратно?'))
+        await core.backups.delete(id)
     },
     'backups.export': async (id) => {
-      const file = await saveDialog(`GATE-backup-${id}.zip`, 'zip')
+      const file = await desktop.saveDialog(`GATE-backup-${id}.zip`, 'zip')
 
       if (!file) return
       const source = core.backups.archive(id)
@@ -214,6 +229,7 @@ function monitoringHandlers(
 
 function settingsHandlers(
   core: Application,
+  desktop: DesktopActions,
 ): HandlerGroup<'network.get' | 'settings.get' | 'settings.save' | 'logs.export'> {
   return {
     'network.get': async () => ({
@@ -224,18 +240,14 @@ function settingsHandlers(
     'settings.save': async (settings) => {
       const previous = core.settings.data.settings
 
-      if (settings.launchAtLogin !== previous.launchAtLogin) {
-        app.setLoginItemSettings({ openAtLogin: settings.launchAtLogin })
-      }
-
       const result = await core.settings.saveSettings(settings)
 
-      log.transports.file.level = settings.logLevel
+      desktop.applySettings(settings, previous)
 
       return result
     },
     'logs.export': async () => {
-      const file = await saveDialog(`gate-logs-${Date.now()}.txt`, 'txt')
+      const file = await desktop.saveDialog(`gate-logs-${Date.now()}.txt`, 'txt')
 
       if (file) {
         await atomicWrite(
@@ -247,16 +259,18 @@ function settingsHandlers(
   }
 }
 
-export function createHandlers(core: Application): Handlers {
+export function createHandlers(core: Application, desktop: DesktopActions): CommandHandlers {
   return {
     ...appHandlers(core),
-    ...serverHandlers(core),
+    ...serverHandlers(core, desktop),
     ...installationHandlers(core),
     ...configurationHandlers(core),
-    ...sandboxHandlers(core),
-    ...worldsHandlers(core),
-    ...backupHandlers(core),
+    ...sandboxHandlers(core, desktop),
+    ...worldsHandlers(core, desktop),
+    ...backupHandlers(core, desktop),
     ...monitoringHandlers(core),
-    ...settingsHandlers(core),
+    ...settingsHandlers(core, desktop),
+    'server.autorestart': () => core.start(true),
+    'backups.scheduled': () => core.backups.create('scheduled'),
   }
 }

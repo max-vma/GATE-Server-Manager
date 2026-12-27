@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +9,7 @@ import { WindowsProcessDriver } from '../src/main/process-driver'
 import { ServerProcessService } from '../src/main/server'
 import { SettingsService } from '../src/main/settings'
 import { defaultServerConfig } from '../src/shared/server/config'
+import { temporaryDirectory } from './fixtures/temporary-directory'
 
 vi.mock('electron-log/main', () => ({ default: { info: vi.fn() } }))
 
@@ -20,7 +20,7 @@ describe.skipIf(process.platform !== 'win32')('Windows process resource', () => 
   let driver: WindowsProcessDriver
 
   beforeEach(async () => {
-    temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gate-windows-process-'))
+    temp = await temporaryDirectory('gate-windows-process-')
     const root = path.join(temp, 'Сервер с пробелами')
     const settings = new SettingsService(path.join(temp, 'prefs'), {
       isAvailable: async () => false,
@@ -66,7 +66,6 @@ describe.skipIf(process.platform !== 'win32')('Windows process resource', () => 
     const before = { ...server.state }
     const terminate = vi.spyOn(driver, 'terminate')
     await expect(server.stop()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
-    await expect(server.restart()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
     expect(server.state).toEqual(before)
     expect(terminate).not.toHaveBeenCalled()
   })

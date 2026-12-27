@@ -3,11 +3,11 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { abiotic } from '../src/main/games/abiotic-factor/adapter'
-import { inside } from '../src/main/services/filesystem'
-import { patchIni, readSection } from '../src/main/services/ini'
-import { restartDelay, sameProcess } from '../src/main/services/server'
-import { installationSucceeded, parseSteamLine } from '../src/main/services/steamcmd'
+import { buildLaunchArgs, executable } from '../src/main/abiotic'
+import { inside } from '../src/main/infra/filesystem'
+import { patchIni, readSection } from '../src/main/infra/ini'
+import { restartDelay, sameProcess } from '../src/main/server/policy'
+import { installationSucceeded, parseSteamLine } from '../src/main/steamcmd'
 import { redact } from '../src/main/utils/errors'
 import { OperationLock } from '../src/main/utils/lock'
 import { inputs } from '../src/shared/contracts'
@@ -18,6 +18,7 @@ import {
   settingsSchema,
   worldId,
 } from '../src/shared/schemas'
+import { losslessIni } from './fixtures/storage'
 
 describe('launch arguments and contracts', () => {
   it('uses exact documented flags and masks passwords', () => {
@@ -27,14 +28,14 @@ describe('launch arguments and contracts', () => {
       password: 'private123',
       world: 'Мир 01',
     }
-    const args = abiotic.args(config)
+    const args = buildLaunchArgs(config)
     expect(args).toContain('-SteamServerName=Лаборатория GATE & Co')
     expect(args).toContain('-WorldSaveName=Мир 01')
     expect(args).not.toContain('-NOSTEAM')
     expect(args).not.toContain('-newconsole')
     expect(args).toContain('-log')
-    expect(abiotic.args(config, true).join(' ')).not.toContain('private123')
-    expect(abiotic.executable('D:\\Серверы\\Мой сервер')).toBe(
+    expect(buildLaunchArgs(config, true).join(' ')).not.toContain('private123')
+    expect(executable('D:\\Серверы\\Мой сервер')).toBe(
       path.join(
         'D:\\Серверы\\Мой сервер',
         'AbioticFactor/Binaries/Win64/AbioticFactorServer-Win64-Shipping.exe',
@@ -42,7 +43,7 @@ describe('launch arguments and contracts', () => {
     )
   })
   it('delivers spaces and Cyrillic as individual spawn arguments without a shell', async () => {
-    const args = abiotic.args({
+    const args = buildLaunchArgs({
       ...defaultServerConfig,
       name: 'Мой сервер & echo nope',
       world: 'Новый мир',
@@ -106,8 +107,7 @@ describe('SteamCMD output', () => {
   })
 })
 describe('lossless INI edits', () => {
-  const source =
-    '; comment\r\n[SandboxSettings]\r\nEnemyHealthMultiplier = 1.0 ; preserve me\r\nUnknownKey=hello\r\n[Other]\r\nPair=a\r\nPair=b\r\n'
+  const source = losslessIni
   it('preserves comments, unknown parameters, other sections and repeated unrelated keys', () => {
     const changed = patchIni(source, 'SandboxSettings', {
       EnemyHealthMultiplier: 2,
@@ -120,7 +120,7 @@ describe('lossless INI edits', () => {
   })
   it('refuses ambiguous duplicate edited keys without changing the source', () => {
     expect(() => patchIni('[SandboxSettings]\nX=1\nX=2\n', 'SandboxSettings', { X: 3 })).toThrow(
-      'повторяется',
+      'duplicated',
     )
   })
   it('adds absent sections and validates official ranges only', () => {

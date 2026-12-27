@@ -3,7 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { net, protocol, session } from 'electron'
 
-import { inside } from './services/filesystem'
+import { inside } from './infra/filesystem'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 const rendererRoot = path.join(dirname, '../renderer')

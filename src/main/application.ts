@@ -7,6 +7,9 @@ import type { Events } from '../shared/contracts'
 import type { AppInfo, DirectorySelection, InstallationInfo } from '../shared/types'
 import { executable, saved } from './abiotic'
 import { BackupService } from './backups'
+import type { DesktopActions } from './commands/desktop-actions'
+import { CommandExecutor } from './commands/executor'
+import { createHandlers } from './commands/handlers'
 import { ConfigurationService } from './configuration'
 import { confirmNonEmptyDirectory, pickDirectory, protectedRoots } from './directories'
 import { diskFree, exists, rejectLinks, writable } from './infra'
@@ -31,6 +34,8 @@ const BACKUP_CHECK_INTERVAL_MS = 30_000
 
 export class Application {
   lock = new OperationLock()
+
+  commands: CommandExecutor
 
   settings: SettingsService
 
@@ -58,8 +63,13 @@ export class Application {
     userData: string,
     resources: string,
     secure: SecretStorage,
-    emit: <K extends keyof Events>(event: K, payload: Events[K]) => void,
+    integrations: {
+      emit: <K extends keyof Events>(event: K, payload: Events[K]) => void
+      desktop: DesktopActions
+    },
   ) {
+    const { emit, desktop } = integrations
+
     this.settings = new SettingsService(userData, secure)
     this.logs = new LogService((lines) => emit('logs', lines))
     this.steam = new SteamCmdService(path.join(userData, 'steamcmd'), this.logs, (progress) =>
@@ -87,7 +97,12 @@ export class Application {
     this.monitoring = new MonitoringService(this.server, this.settings, this.logs, (metrics) =>
       emit('metrics', metrics),
     )
-    this.server.restartAction = () => this.lock.run('Autorestart', () => this.start(true))
+    this.commands = new CommandExecutor(createHandlers(this, desktop), {
+      lock: this.lock,
+      ensureStopped: () => this.server.ensureStopped(),
+      logs: this.logs,
+    })
+    this.server.restartAction = () => this.commands.execute('server.autorestart', undefined)
   }
 
   get root(): string {
@@ -126,28 +141,38 @@ export class Application {
     await this.server.start(automatic)
   }
 
+  async restart(): Promise<void> {
+    if (this.server.active) await this.server.stop()
+    else await this.start()
+  }
+
   async install(mode: 'install' | 'update' | 'validate'): Promise<void> {
     await this.server.ensureStopped()
     const root = this.root
+    let inspectionFailure: { error: unknown } | undefined
 
     if (await exists(saved(root))) await this.backups.create('update')
-    this.server.setState({
-      status: mode === 'install' ? 'installing' : 'updating',
-      message: undefined,
-    })
 
     try {
       await this.steam.run(root, mode !== 'update')
       await this.settings.commit({ ...this.settings.data, updatedAt: new Date().toISOString() })
+    } finally {
       this.inspector.reset()
-      this.server.setState({ status: 'stopped', ready: false })
-    } catch (error) {
-      this.server.setState({
-        status: (await exists(executable(root))) ? 'stopped' : 'not_installed',
-        ready: false,
-      })
-      throw error
+
+      try {
+        await this.server.initialize()
+      } catch (error) {
+        this.server.setState({
+          status: 'unknown',
+          ready: false,
+          message: 'Process inspection failed.',
+        })
+        this.logs.add(`Process inspection: ${errorMessage(error)}`, 'app', 'ERROR')
+        inspectionFailure = { error }
+      }
     }
+
+    if (inspectionFailure) throw inspectionFailure.error
   }
 
   async selectDirectory(existing: boolean): Promise<DirectorySelection | null> {
@@ -264,11 +289,7 @@ export class Application {
     }
 
     try {
-      await this.lock.run('Scheduled backup', async () => {
-        await this.server.ensureStopped()
-
-        return this.backups.create('scheduled')
-      })
+      await this.commands.execute('backups.scheduled', undefined)
       this.logs.add('Scheduled backup created.', 'app', 'SYSTEM')
     } catch (error) {
       this.logs.add(`Backup: ${errorMessage(error, String(error))}`, 'app', 'ERROR')

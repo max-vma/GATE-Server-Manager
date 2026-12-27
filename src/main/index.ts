@@ -17,7 +17,7 @@ import log from 'electron-log/main'
 import type { Events } from '../shared/contracts'
 import { Application } from './application'
 import { registerIpc } from './ipc'
-import { confirmServerStop } from './ipc/server-stop'
+import { desktopActions } from './ipc/desktop-actions'
 import {
   configureSession,
   isTrustedUrl,
@@ -76,18 +76,17 @@ function updateTray(): void {
     {
       label: 'Запустить сервер',
       enabled: !current.server.active && !current.lock.busy,
-      click: () => run(() => current.lock.run('Запуск', () => current.start())),
+      click: () => run(() => current.commands.execute('server.start', undefined)),
     },
     {
       label: 'Остановить сервер',
       enabled: current.server.active && !current.lock.busy,
-      click: () =>
-        run(() => current.lock.run('Остановка', () => confirmServerStop(current.server))),
+      click: () => run(() => current.commands.execute('server.stop', undefined)),
     },
     {
       label: 'Перезапустить сервер',
       enabled: false,
-      click: () => run(() => current.lock.run('Перезапуск', () => current.server.restart())),
+      click: () => run(() => current.commands.execute('server.restart', undefined)),
     },
     { label: 'Открыть консоль', click: () => show('/console') },
     { type: 'separator' },
@@ -160,7 +159,7 @@ function createCore(): Application {
       encrypt: (value) => safeStorage.encryptStringAsync(value),
       decrypt: async (value) => (await safeStorage.decryptStringAsync(value)).result,
     },
-    forwardEvent,
+    { emit: forwardEvent, desktop: desktopActions },
   )
 }
 
@@ -200,7 +199,7 @@ function logRecoveredSettings(current: Application): void {
 
 function autoStart(current: Application): void {
   if (!current.settings.data.settings.startServerOnLaunch || current.server.active) return
-  run(() => current.lock.run('Автозапуск', () => current.start()))
+  run(() => current.commands.execute('server.start', undefined))
 }
 
 async function bootstrap(): Promise<void> {
