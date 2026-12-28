@@ -67,6 +67,7 @@ export const backupManifestSchema = z.object({
 export type BackupManifest = z.infer<typeof backupManifestSchema>
 export const sandboxSaveSchema = z
   .object({
+    world: worldId.optional(),
     revision: z.string().max(64),
     values: z.record(
       z.string().max(80),

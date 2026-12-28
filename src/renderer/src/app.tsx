@@ -2,6 +2,7 @@ import { Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 
+import { confirmAction } from './client/dialogs'
 import { ErrorDialog, Loading } from './components/common'
 import { BootScreen, MainContent, Sidebar, Topbar } from './components/layout'
 import { useAppEvents } from './hooks/use-app-events'
@@ -28,9 +29,11 @@ function ApplicationView(): React.JSX.Element {
   if (!snapshot) return <BootScreen />
 
   const closeOnboarding = (): void => {
-    if (!dirty || window.confirm(t('Есть несохранённые изменения. Покинуть страницу?'))) {
-      setOnboarded(true)
-    }
+    void (async () => {
+      if (!dirty || (await confirmAction(t('Есть несохранённые изменения. Покинуть страницу?')))) {
+        setOnboarded(true)
+      }
+    })()
   }
 
   return (

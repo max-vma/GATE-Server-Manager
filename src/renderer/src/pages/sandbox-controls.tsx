@@ -1,7 +1,8 @@
-import { Download, FileCode2, Save, Search, Upload } from 'lucide-react'
+import { Download, Save, Search, Upload } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { SandboxOption } from '../../../shared/sandbox'
+import { api } from '../client'
 import { PageTitle } from '../components/common'
 import { Button } from '../components/ui/button'
 import { Switch } from '../components/ui/switch'
@@ -34,7 +35,7 @@ export function SandboxHeader({
             variant="secondary"
             disabled={active || dirty}
             onClick={() => {
-              void perform(() => window.api.sandbox.import(), false).then(() => reload())
+              void perform(() => api.sandbox.import(), false).then(() => reload())
             }}
           >
             <Upload size={15} />
@@ -43,7 +44,7 @@ export function SandboxHeader({
           <Button
             variant="secondary"
             onClick={() => {
-              void perform(() => window.api.sandbox.export(), false)
+              void perform(() => api.sandbox.export(), false)
             }}
           >
             <Download size={15} />
@@ -69,8 +70,6 @@ export function SandboxFilter({
   onSearch,
   category,
   onCategory,
-  raw,
-  onToggleRaw,
 }: SandboxFilterProps): React.JSX.Element {
   const { t } = useTranslation()
 
@@ -96,10 +95,6 @@ export function SandboxFilter({
           </option>
         ))}
       </select>
-      <Button variant={raw ? 'secondary' : 'ghost'} onClick={onToggleRaw}>
-        <FileCode2 size={15} />
-        {t('Исходный INI')}
-      </Button>
     </div>
   )
 }

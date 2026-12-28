@@ -9,7 +9,8 @@ import {
   type Player,
   type PlayersInfo,
 } from '../../../shared/types'
-import { Empty, Notice, PageTitle, Panel } from '../components/common'
+import { api } from '../client'
+import { Empty, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useDirty } from '../hooks/use-dirty'
 import { useResource } from '../hooks/use-resource'
@@ -171,7 +172,7 @@ function AdminForm({
 }
 
 function AdminEditor(): React.JSX.Element {
-  const { data, reload } = useResource(window.api.players.getAdmins)
+  const { data, reload } = useResource(api.players.getAdmins)
   const { t } = useTranslation()
   const snapshot = useSnapshot()
   const [draft, setDraft] = useState<AdminDraft | null>(null)
@@ -190,7 +191,7 @@ function AdminEditor(): React.JSX.Element {
     setSaving(true)
 
     try {
-      await unwrap(window.api.players.saveAdmins({ revision: data.revision, moderators: ids }))
+      await unwrap(api.players.saveAdmins({ revision: data.revision, moderators: ids }))
       await reload()
       toast.success(t('Изменения сохранены'))
     } catch {
@@ -223,20 +224,14 @@ function AdminEditor(): React.JSX.Element {
 }
 
 export function PlayersPage(): React.JSX.Element {
-  const { data, reload } = useResource(window.api.players.get)
+  const { data, reload } = useResource(api.players.get)
   const snapshot = useSnapshot()
-  const { t } = useTranslation()
 
   return (
     <>
       <PlayersHeader onReload={reload} />
       <PlayersPanel data={data} />
       {snapshot.installation.directory ? <AdminEditor /> : null}
-      <Notice>
-        {t(
-          'Управление банами недоступно: формат файла и удалённые команды не подтверждены официальной документацией.',
-        )}
-      </Notice>
     </>
   )
 }

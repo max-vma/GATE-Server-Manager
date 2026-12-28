@@ -1,8 +1,9 @@
-import { Download, FolderOpen, LoaderCircle, RefreshCw, ShieldCheck, Terminal } from 'lucide-react'
+import { Download, LoaderCircle, RefreshCw, ShieldCheck, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { InstallationInfo, InstallProgress, ServerStatus } from '../../../shared/types'
 import { isServerActive } from '../../../shared/types'
+import { api } from '../client'
 import { Empty, Notice, PageTitle, Panel, Status } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useSnapshot } from '../hooks/use-snapshot'
@@ -49,7 +50,7 @@ export function InstallationProgress(): React.JSX.Element {
         <Button
           variant="secondary"
           onClick={() => {
-            void perform(() => window.api.installation.cancel(), false)
+            void perform(() => api.installation.cancel(), false)
           }}
         >
           {t('Отмена')}
@@ -59,13 +60,7 @@ export function InstallationProgress(): React.JSX.Element {
   )
 }
 
-function InstallationHeader({
-  busy,
-  active,
-}: {
-  busy: number
-  active: boolean
-}): React.JSX.Element {
+function InstallationHeader(): React.JSX.Element {
   const { t } = useTranslation()
 
   return (
@@ -73,18 +68,6 @@ function InstallationHeader({
       eyebrow="SYSTEM / DEPLOYMENT"
       title={t('Установка и обновления')}
       description={t('Официальные файлы Steam. Локальная установка без учётной записи.')}
-      actions={
-        <Button
-          variant="secondary"
-          disabled={busy > 0 || active}
-          onClick={() => {
-            void perform(() => window.api.installation.detectExistingServer())
-          }}
-        >
-          <FolderOpen size={16} />
-          {t('Подключить существующий сервер')}
-        </Button>
-      }
     />
   )
 }
@@ -128,9 +111,9 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
     return (
       <div className="actions">
         <Button
-          disabled={!info.directory || busy > 0}
+          disabled={!info.directory || blocked}
           onClick={() => {
-            void perform(() => window.api.installation.install())
+            void perform(() => api.installation.install())
           }}
         >
           <Download size={16} />
@@ -145,7 +128,7 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
       <Button
         disabled={blocked}
         onClick={() => {
-          void perform(() => window.api.installation.update())
+          void perform(() => api.installation.update())
         }}
       >
         <RefreshCw size={16} />
@@ -155,19 +138,11 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
         variant="secondary"
         disabled={blocked}
         onClick={() => {
-          void perform(() => window.api.installation.validate())
+          void perform(() => api.installation.validate())
         }}
       >
         <ShieldCheck size={16} />
         {t('Проверить файлы')}
-      </Button>
-      <Button
-        variant="ghost"
-        onClick={() => {
-          void perform(() => window.api.installation.openDirectory(), false)
-        }}
-      >
-        {t('Открыть папку')}
       </Button>
     </div>
   )
@@ -195,16 +170,6 @@ function ServerInstallPanel({
       <div className="install-path">
         <span>{t('Путь установки')}</span>
         <code>{info.directory ?? t('Папка не выбрана')}</code>
-        <Button
-          variant="secondary"
-          disabled={busy > 0 || active}
-          onClick={() => {
-            void perform(() => window.api.installation.selectDirectory())
-          }}
-        >
-          <FolderOpen size={16} />
-          {t('Выбрать папку')}
-        </Button>
       </div>
       <InstallInfoGrid info={info} />
       {info.updatedAt ? (
@@ -238,8 +203,8 @@ function InstallationStatus({
   if (info.directory) return null
 
   return (
-    <Empty title={t('Начните с выбора папки')}>
-      {t('Рекомендуется отдельная директория вне Program Files.')}
+    <Empty title={t('Каталог сервера недоступен')}>
+      {t('Backend подготавливает каталоги автоматически. Проверьте журнал и права записи.')}
     </Empty>
   )
 }
@@ -253,7 +218,7 @@ export function InstallationPage(): React.JSX.Element {
 
   return (
     <>
-      <InstallationHeader busy={busy} active={active} />
+      <InstallationHeader />
       <ServerInstallPanel info={info} status={snapshot.server.status} busy={busy} active={active} />
       <InstallationStatus info={info} progress={snapshot.progress} />
       <Notice>

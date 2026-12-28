@@ -105,17 +105,10 @@ export function WelcomeStep({
 
 interface DirectoryStepProps {
   info: InstallationInfo
-  onBack: () => void
-  onSelect: () => Promise<void>
   onInstall: () => Promise<void>
 }
 
-export function DirectoryStep({
-  info,
-  onBack,
-  onSelect,
-  onInstall,
-}: DirectoryStepProps): React.JSX.Element {
+export function DirectoryStep({ info, onInstall }: DirectoryStepProps): React.JSX.Element {
   const { t } = useTranslation()
 
   return (
@@ -131,14 +124,6 @@ export function DirectoryStep({
         <div className="path-box">
           <FolderOpen size={25} />
           <code>{info.directory}</code>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              void onSelect()
-            }}
-          >
-            {t('Изменить')}
-          </Button>
         </div>
         <div className="row between">
           <span>{t('Свободное место')}</span>
@@ -151,16 +136,13 @@ export function DirectoryStep({
         )}
       </Notice>
       <div className="actions">
-        <Button variant="secondary" onClick={onBack}>
-          {t('Назад')}
-        </Button>
         <Button
           onClick={() => {
             void onInstall()
           }}
         >
           <Download size={16} />
-          {t('Начать установку')}
+          {t('Установить сервер')}
         </Button>
       </div>
     </div>

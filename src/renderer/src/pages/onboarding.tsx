@@ -4,19 +4,20 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
 import type { InstallationInfo } from '../../../shared/types'
+import { api } from '../client'
+import { BackendPaths } from '../components/backend-paths'
 import { Notice, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useSnapshot } from '../hooks/use-snapshot'
 import { perform, unwrap, useAppStore } from '../stores/app'
 import { ConfigForm } from './configuration'
 import { InstallationProgress } from './installation'
-import { DirectoryStep, WelcomeStep, WizardSteps } from './onboarding-welcome'
+import { DirectoryStep, WizardSteps } from './onboarding-welcome'
 
 interface OnboardingState {
   step: number
   installing: boolean
   setStep: (step: number) => void
-  select: (existing: boolean) => Promise<void>
   install: () => Promise<void>
 }
 
@@ -31,28 +32,12 @@ function useOnboarding(): OnboardingState {
   const [step, setStep] = useState(() => initialStep(snapshot.installation))
   const [installing, setInstalling] = useState(false)
 
-  async function select(existing: boolean): Promise<void> {
-    const selection = existing
-      ? window.api.installation.detectExistingServer()
-      : window.api.installation.selectDirectory()
-
-    try {
-      const selected = await unwrap(selection)
-
-      if (!selected) return
-      await useAppStore.getState().load()
-      setStep(selected.existingServer ? 3 : 1)
-    } catch {
-      /* Central error dialog. */
-    }
-  }
-
   async function install(): Promise<void> {
     setStep(2)
     setInstalling(true)
 
     try {
-      await unwrap(window.api.installation.install())
+      await unwrap(api.installation.install())
       await useAppStore.getState().load()
       setStep(3)
     } catch {
@@ -62,7 +47,7 @@ function useOnboarding(): OnboardingState {
     }
   }
 
-  return { step, installing, setStep, select, install }
+  return { step, installing, setStep, install }
 }
 
 interface InstallStepProps {
@@ -119,7 +104,7 @@ function CompleteStep({ onClose }: { onClose: () => void }): React.JSX.Element {
   const navigate = useNavigate()
 
   function start(): void {
-    void perform(() => window.api.server.start()).then(() => {
+    void perform(() => api.server.start()).then(() => {
       onClose()
       void navigate('/')
     })
@@ -153,7 +138,7 @@ function CompleteStep({ onClose }: { onClose: () => void }): React.JSX.Element {
 }
 
 export function Onboarding({ onClose }: { onClose: () => void }): React.JSX.Element {
-  const { step, installing, setStep, select, install } = useOnboarding()
+  const { step, installing, setStep, install } = useOnboarding()
   const { t } = useTranslation()
   const snapshot = useSnapshot()
 
@@ -166,15 +151,8 @@ export function Onboarding({ onClose }: { onClose: () => void }): React.JSX.Elem
         </Button>
       </div>
       <WizardSteps step={step} />
-      {step === 0 ? <WelcomeStep onSelect={select} /> : null}
-      {step === 1 ? (
-        <DirectoryStep
-          info={snapshot.installation}
-          onBack={() => setStep(0)}
-          onSelect={() => select(false)}
-          onInstall={install}
-        />
-      ) : null}
+      {step === 0 ? <BackendPaths /> : null}
+      {step === 1 ? <DirectoryStep info={snapshot.installation} onInstall={install} /> : null}
       {step === 2 ? (
         <InstallStep installing={installing} onBack={() => setStep(1)} onInstall={install} />
       ) : null}

@@ -1,8 +1,8 @@
 # Project rules
 
 - Speak Russian to the user; identifiers and code are English.
-- Main owns system operations. Renderer only uses the explicit typed preload API.
-- Validate every IPC argument and sender. Keep sandbox/context isolation enabled.
+- Backend owns system operations. Browser UI only uses the explicit typed HTTP API.
+- Validate every HTTP argument, Host/Origin, session, CSRF and runtime instance; keep CSP enabled.
 - Spawn with argument arrays and shell:false. Never accept arbitrary commands or paths from renderer.
 - Game-specific facts belong in the Abiotic Factor adapter. Record sources in docs/RESEARCH.md.
 - Never claim process creation proves readiness, nor force-kill is a safe save-and-exit.

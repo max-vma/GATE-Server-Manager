@@ -31,6 +31,8 @@ export class MonitoringService {
 
   private queryAt = 0
 
+  private inFlight = Promise.resolve()
+
   constructor(
     private server: ServerProcessService,
     private settings: SettingsService,
@@ -40,7 +42,7 @@ export class MonitoringService {
 
   start(): void {
     this.disposed = false
-    void this.collect()
+    this.inFlight = this.collect()
   }
 
   private async collect(): Promise<void> {
@@ -122,12 +124,17 @@ export class MonitoringService {
   private scheduleNext(): void {
     if (this.disposed) return
     this.timer = setTimeout(() => {
-      void this.collect()
-    }, this.settings.data.settings.monitoringIntervalSeconds * 1000)
+      this.inFlight = this.collect()
+    }, this.settings.preferences.monitoringIntervalSeconds * 1000)
   }
 
   dispose(): void {
     this.disposed = true
     if (this.timer) clearTimeout(this.timer)
+  }
+
+  async stop(): Promise<void> {
+    this.dispose()
+    await this.inFlight
   }
 }

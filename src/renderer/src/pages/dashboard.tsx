@@ -2,18 +2,21 @@ import { Network } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
+import { api } from '../client'
 import { Notice, PageTitle } from '../components/common'
 import { Button } from '../components/ui/button'
+import { useResource } from '../hooks/use-resource'
 import { useSnapshot } from '../hooks/use-snapshot'
 import { useAppStore } from '../stores/app'
 import { ProcessCharts } from './dashboard-charts'
 import { ServerHero } from './dashboard-hero'
-import { DashboardLower, DashboardMetrics, EmergencyPanel, EventsPanel } from './dashboard-panels'
+import { DashboardLower, DashboardMetrics } from './dashboard-panels'
 
 export function DashboardPage(): React.JSX.Element {
   const snapshot = useSnapshot()
   const history = useAppStore((s) => s.metrics)
   const logs = useAppStore((s) => s.logs)
+  const { data: network } = useResource(api.network.get, 5000)
   const { t } = useTranslation()
   const metric = history.at(-1)
 
@@ -32,7 +35,7 @@ export function DashboardPage(): React.JSX.Element {
           </Button>
         }
       />
-      <ServerHero snapshot={snapshot} />
+      <ServerHero snapshot={snapshot} network={network} />
       {snapshot.installation.installed ? null : (
         <Notice>
           <div className="row between">
@@ -44,8 +47,6 @@ export function DashboardPage(): React.JSX.Element {
       <DashboardMetrics snapshot={snapshot} metric={metric} />
       <ProcessCharts history={history} />
       <DashboardLower logs={logs} />
-      <EventsPanel logs={logs} />
-      {snapshot.server.pid ? <EmergencyPanel /> : null}
     </>
   )
 }

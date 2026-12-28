@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { Result } from '../../../shared/types'
-import { unwrap } from '../stores/app'
+import { unwrap, useAppStore } from '../stores/app'
 
-export function useResource<T>(fetcher: () => Promise<Result<T>>): {
+export function useResource<T>(
+  fetcher: () => Promise<Result<T>>,
+  refreshMs = 0,
+): {
   data: T | null
   loading: boolean
   reload: () => Promise<void>
@@ -25,17 +28,31 @@ export function useResource<T>(fetcher: () => Promise<Result<T>>): {
   useEffect(() => {
     let active = true
 
-    void fetcher().then((result) => {
-      if (!active) return
-      if (result.ok) setData(result.data)
-      else void unwrap(Promise.resolve(result)).catch(() => {})
-      setLoading(false)
-    })
+    const fetch = (): void => {
+      if (useAppStore.getState().dirty) {
+        return
+      }
+
+      void fetcher().then((result) => {
+        if (!active) return
+        if (result.ok) setData(result.data)
+        else void unwrap(Promise.resolve(result)).catch(() => {})
+        setLoading(false)
+      })
+    }
+
+    fetch()
+    const timer = refreshMs > 0 ? setInterval(fetch, refreshMs) : undefined
+    const off = onRefresh(fetch)
 
     return () => {
       active = false
+      clearInterval(timer)
+      off()
     }
-  }, [fetcher])
+  }, [fetcher, refreshMs])
 
   return { data, loading, reload }
 }
+
+import { onRefresh } from '../client/state'

@@ -134,7 +134,13 @@ export function ErrorDialog(): React.JSX.Element {
             <AlertTriangle size={20} />
             {t('Операция не выполнена')}
           </Dialog.Title>
-          <Dialog.Description>{error?.message}</Dialog.Description>
+          <Dialog.Description>
+            {t(
+              error?.code === 'EXTERNAL_CHANGE'
+                ? 'Данные изменены в другой вкладке или внешней программой. Обновите страницу перед сохранением.'
+                : (error?.message ?? ''),
+            )}
+          </Dialog.Description>
           <details>
             <summary>{t('Технические подробности')}</summary>
             <pre>

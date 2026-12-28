@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises'
-import path from 'node:path'
 
 import { serverConfigSchema } from '../../shared/server/config'
 import { executable, logs as logsPath } from '../abiotic'
@@ -30,7 +29,7 @@ export async function recoverProcess(
     )
 
     if (!found) return null
-    logs.tail(path.join(logsPath(root), 'Logs'))
+    logs.tail(logsPath(root))
 
     return {
       identity: found,

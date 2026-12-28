@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import { StringDecoder } from 'node:string_decoder'
 
 import type { InstallProgress } from '../../shared/types'
-import { APP_ID, STEAMCMD_URL } from '../abiotic/constants'
+import { APP_ID, executable, STEAMCMD_URL } from '../abiotic'
 import { extractArchive } from '../infra/archives'
 import { diskFree, exists, rejectLinks, writable } from '../infra/filesystem'
 import type { LogService } from '../logging'
@@ -89,6 +89,8 @@ export class SteamCmdService {
 
   private child?: ChildProcess
 
+  private closed = false
+
   constructor(
     public directory: string,
     private logs: LogService,
@@ -101,6 +103,7 @@ export class SteamCmdService {
   }
 
   async run(target: string, validate: boolean): Promise<void> {
+    invariant(!this.closed, 'BACKEND_STOPPING', 'Manager is shutting down.')
     invariant(!this.controller, 'INSTALL_BUSY', 'Installation already in progress.')
     const controller = new AbortController()
 
@@ -119,20 +122,7 @@ export class SteamCmdService {
 
       controller.signal.throwIfAborted()
       invariant(
-        installationSucceeded(
-          code,
-          state.success,
-          state.failed,
-          await exists(
-            path.join(
-              target,
-              'AbioticFactor',
-              'Binaries',
-              'Win64',
-              'AbioticFactorServer-Win64-Shipping.exe',
-            ),
-          ),
-        ),
+        installationSucceeded(code, state.success, state.failed, await exists(executable(target))),
         'INSTALL_FAILED',
         'SteamCMD did not confirm successful installation. Check log, network, and free space.',
       )
@@ -153,11 +143,18 @@ export class SteamCmdService {
       'DISK_FULL',
       'Not enough free space (less than 512 MB). Full download size determined by Steam.',
     )
-    await fs.mkdir(this.directory, { recursive: true })
     await rejectLinks(this.directory)
+    await fs.mkdir(this.directory, { recursive: true })
     const executable = path.join(this.directory, 'steamcmd.exe')
 
-    if (!(await exists(executable))) await this.download(signal)
+    await rejectLinks(executable)
+    if (await exists(executable)) return
+    invariant(
+      !(await fs.readdir(this.directory)).length,
+      'STEAMCMD_DIRECTORY_NOT_EMPTY',
+      'Refusing to download SteamCMD over unknown files.',
+    )
+    await this.download(signal)
   }
 
   private execute(target: string, validate: boolean, state: SteamRunState): Promise<number | null> {
@@ -222,26 +219,37 @@ export class SteamCmdService {
     this.child?.kill()
   }
 
+  close(): void {
+    this.closed = true
+    this.cancel()
+  }
+
   private async download(signal: AbortSignal): Promise<void> {
-    const archive = path.join(this.directory, 'steamcmd-download.zip')
-    const staging = path.join(this.directory, 'extract')
+    const temporary = await fs.mkdtemp(path.join(this.directory, '.gate-download-'))
+    const archive = path.join(temporary, 'steamcmd.zip')
+    const staging = path.join(temporary, 'extract')
 
     this.report({ active: true, stage: 'Downloading SteamCMD from Valve' })
 
     try {
       await this.downloadArchive(archive, signal)
       this.report({ active: true, stage: 'Extracting SteamCMD' })
-      await fs.rm(staging, { recursive: true, force: true })
       await extractArchive(archive, staging, MAX_STEAMCMD_UNPACKED, signal)
       invariant(
         await exists(path.join(staging, 'steamcmd.exe')),
         'ARCHIVE_INVALID',
         'Valve archive does not contain steamcmd.exe.',
       )
-      await fs.cp(staging, this.directory, { recursive: true, force: true })
+
+      for (const name of await fs.readdir(staging)) {
+        await fs.cp(path.join(staging, name), path.join(this.directory, name), {
+          recursive: true,
+          force: false,
+          errorOnExist: true,
+        })
+      }
     } finally {
-      await fs.rm(archive, { force: true })
-      await fs.rm(staging, { recursive: true, force: true })
+      await fs.rm(temporary, { recursive: true, force: true })
     }
   }
 

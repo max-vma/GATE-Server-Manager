@@ -2,12 +2,10 @@ import type { BackupManifest, ServerConfig, Settings } from './schemas'
 
 export type ServerStatus =
   | 'not_installed'
-  | 'installing'
   | 'stopped'
   | 'starting'
   | 'running'
   | 'stopping'
-  | 'updating'
   | 'crashed'
   | 'error'
   | 'unknown'
@@ -90,6 +88,7 @@ export interface BackupInfo extends BackupManifest {
   archiveSize: number
 }
 export interface SandboxDocument {
+  world?: string
   source: string
   revision: string
   values: Record<string, string>
@@ -106,8 +105,16 @@ export interface NetworkInfo {
   queryPort: number
   conflicts: number[]
   checkedAt: string
+  externalIP?: string
+  upnpStatus?: 'upnp' | 'checking' | 'failed' | 'none'
+  mappedPorts?: number[]
+  upnpMessage?: string
 }
 export interface AppInfo {
+  capabilities?: { desktop: boolean; fileTransfers: boolean; localDirectories: boolean }
+  passwordSet?: boolean
+  configurationRevision?: string
+  settingsRevision?: string
   version: string
   userData: string
   backupDirectory: string

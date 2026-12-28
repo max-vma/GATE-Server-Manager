@@ -1,4 +1,6 @@
-# Исследование — 2026-12-22
+# Источники игровых фактов и платформенных ограничений
+
+Первичная проверка — 2026-12-22; дополнения датированы в разделах.
 
 ## Проверенные первичные источники
 
@@ -37,19 +39,20 @@ Sandbox: файл `SandboxSettings.ini` в директории мира, сек
 - [Microsoft: GenerateConsoleCtrlEvent](https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent)
   допускает только `CTRL_C_EVENT` (0) и `CTRL_BREAK_EVENT` (1). `CTRL_CLOSE_EVENT` (2)
   этим API отправить нельзя. Значение группы 0 означает **все процессы общей консоли**.
-- Ранее добавленная ветка `close` содержала C#-приведение `(uint)$TargetId` в PowerShell,
-  из-за чего парсер Windows PowerShell 5.1 отклонял весь файл даже при `-Action inspect`.
-  Ветка удалена целиком: исправление одного приведения не сделало бы сигнал рабочим.
-- Прежнее утверждение о реализованной мягкой остановке ошибочно. Используется fallback:
-  объяснение ограничения и отдельное принудительное завершение с предупреждением.
-- Обнаружены два набора модулей. `Application` использует `src/main/process-driver`,
-  `src/main/server` и `src/main/abiotic`; прежние изменения скрытия окна затрагивали только
-  старые `services`/`games`. Теперь параметры скрытия исправлены и в активных модулях.
+- Реализованной безопасной мягкой остановки нет. Используется объяснение ограничения
+  и отдельное принудительное завершение с предупреждением.
 - Реальный игровой сервер не запускался. Отсутствие окна, запись игровых логов и сохранение
   мира при завершении не проверены.
 
-## Версии инструментов
+## UPnP IGD — 2026-12-23
 
-Node 24.21.0, Windows x64. pnpm отсутствовал в PATH — используем `npx pnpm@12.30.1`, локальная конфигурация закрепляет версию.
-Electron 45.8.2, electron-vite 6.0.0, Vite 8.4.5: версии и peer dependencies проверены через npm registry. TypeScript выбирается в диапазоне <6.1, поддерживаемом typescript-eslint.
-[electron-vite](https://electron-vite.org/guide/) (web-страница ещё описывает v5), [Electron security](https://github.com/electron/electron/blob/main/docs/tutorial/security.md), [electron-builder NSIS](https://www.electron.build/nsis).
+- Используется [nat-upnp](https://github.com/indutny/node-nat-upnp) (`getMappings`, `portMapping`, `portUnmapping`, `externalIp`). Исходники установленной версии `node_modules/nat-upnp/lib/nat-upnp/client.js` подтверждают UDP-протокол, описание, TTL в секундах и признак `local` (совпадение адреса внутреннего хоста с обнаруженным адресом устройства). NAT-PMP библиотека не поддерживает; в интерфейсе его не обещаем.
+- Пробрасываются только игровой `port` и `queryPort` из конфигурации Abiotic Factor (основание — подтверждённые launch-параметры выше); `LANOnly` не пробрасывается. Аренда ограничена 120 с, продление каждые 60 с при работе приложения, удаление — только после проверки принадлежности правила. При выходе приложения без остановки сервера аренда истекает без продления.
+- Ответ UPnP подтверждает принятие правила роутером, но не входящее соединение через интернет, корректность Windows Firewall, публичность IPv4 или отсутствие CG-NAT. Реальный роутер/сервер не использовались; автоматические тесты работают с имитацией роутера.
+
+## Windows DPAPI — 2026-12-27
+
+- Microsoft [.NET ProtectedData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata?view=windowsdesktop-9.0) описывает штатную Windows-only оболочку DPAPI в `System.Security.dll`.
+- Microsoft [DataProtectionScope](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope?view=windowsdesktop-9.0) описывает `CurrentUser` и предупреждение о более широком доступе `LocalMachine`.
+- GATE использует `ProtectedData` с `CurrentUser`, не собственную криптографию и не отдельный ключ рядом с settings. Это подтверждает выбранный API, но не совместимость с другой учётной записью, Windows-службой, переносом профиля или чистой Windows: они не испытывались. При недоступном секрете требуется повторный ввод пароля; это не утверждение об универсальной невозможности DPAPI.
+- Реализация и границы совместимости: спецификация configuration-storage и `src/adapters/windows/secret-storage.ts`; [матрица приёмки](TESTING.md).

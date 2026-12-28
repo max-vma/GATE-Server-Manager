@@ -3,11 +3,12 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 
-import log from 'electron-log/main'
-
+import type { Settings } from '../../shared/schemas'
 import type { LogLine } from '../../shared/types'
 import { exists, rejectLinks } from '../infra/filesystem'
 import { errorMessage, redact } from '../utils/errors'
+import { LogLineBuffer } from './line-buffer'
+import { type LogSink, silentLogSink } from './sink'
 
 const MAX_TAIL_FILES = 2
 const TAIL_WINDOW_BYTES = 128 * 1024
@@ -21,7 +22,7 @@ interface LogCursor {
   position: number
   birthtime: number
   decoder: StringDecoder
-  rest: string
+  buffer: LogLineBuffer
 }
 
 interface TailFile {
@@ -54,7 +55,14 @@ export class LogService {
 
   secrets: string[] = []
 
-  constructor(private emit: (lines: LogLine[]) => void) {
+  private disposed = false
+
+  private tailWork = Promise.resolve()
+
+  constructor(
+    private emit: (lines: LogLine[]) => void,
+    private sink: LogSink = silentLogSink,
+  ) {
     this.timer = setInterval(() => {
       if (this.pending.length) {
         this.emit(this.pending.splice(0))
@@ -63,8 +71,10 @@ export class LogService {
   }
 
   add(text: string, source: LogLine['source'] = 'app', level?: LogLine['level']): void {
+    if (this.disposed) return
+
     for (const raw of text.split(/\r?\n/).filter(Boolean)) {
-      const safe = redact(raw.slice(0, MAX_LINE_LENGTH), this.secrets)
+      const safe = redact(raw, this.secrets).slice(0, MAX_LINE_LENGTH)
       const parsedLevel = level ?? detectLogLevel(safe)
       const line: LogLine = {
         id: ++this.sequence,
@@ -76,7 +86,7 @@ export class LogService {
 
       this.lines.push(line)
       this.pending.push(line)
-      if (source === 'app') log.info(safe)
+      this.sink.write(line)
     }
 
     if (this.lines.length > MAX_LINES) this.lines.splice(0, this.lines.length - MAX_LINES)
@@ -89,23 +99,22 @@ export class LogService {
   attach(stream: NodeJS.ReadableStream | null, source: LogLine['source']): void {
     if (!stream) return
     const decoder = new StringDecoder('utf8')
-    let rest = ''
+    const buffer = new LogLineBuffer()
 
     stream.on('data', (chunk: Buffer) => {
-      rest += decoder.write(chunk)
-      const lines = rest.split(/[\r\n]+/)
-
-      rest = (lines.pop() ?? '').slice(-MAX_LINE_LENGTH)
-      this.add(lines.join('\n'), source)
+      this.add(buffer.push(decoder.write(chunk)).join('\n'), source)
     })
-    stream.on('end', () => this.add(rest + decoder.end(), source))
+    stream.on('end', () => {
+      this.add(buffer.push(decoder.end()).join('\n'), source)
+      this.add(buffer.finish(), source)
+    })
   }
 
   tail(directory: string): void {
     if (this.tailTimer) clearInterval(this.tailTimer)
     this.cursors.clear()
     this.tailTimer = setInterval(() => {
-      void this.readTail(directory)
+      this.tailWork = this.readTail(directory)
     }, 1000)
   }
 
@@ -157,7 +166,7 @@ export class LogService {
         position: Math.max(0, file.stat.size - TAIL_WINDOW_BYTES),
         birthtime: file.stat.birthtimeMs,
         decoder: new StringDecoder('utf8'),
-        rest: '',
+        buffer: new LogLineBuffer(file.stat.size > TAIL_WINDOW_BYTES),
       }
     }
 
@@ -173,11 +182,8 @@ export class LogService {
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, cursor.position)
 
       cursor.position += bytesRead
-      const parts = (cursor.rest + cursor.decoder.write(buffer.subarray(0, bytesRead))).split(
-        /\r?\n/,
-      )
+      const parts = cursor.buffer.push(cursor.decoder.write(buffer.subarray(0, bytesRead)))
 
-      cursor.rest = (parts.pop() ?? '').slice(-MAX_LINE_LENGTH)
       this.add(parts.join('\n'), 'server')
     } finally {
       await handle.close()
@@ -185,7 +191,22 @@ export class LogService {
   }
 
   dispose(): void {
+    this.disposed = true
     clearInterval(this.timer)
     if (this.tailTimer) clearInterval(this.tailTimer)
+  }
+
+  setLevel(level: Settings['logLevel']): void {
+    this.sink.setLevel(level)
+  }
+
+  async flush(): Promise<void> {
+    await this.sink.flush()
+  }
+
+  async close(): Promise<void> {
+    this.dispose()
+    await this.tailWork
+    await this.flush()
   }
 }

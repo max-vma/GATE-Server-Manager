@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { ServerConfig } from '../../../shared/schemas'
 import { isServerActive, type WorldInfo } from '../../../shared/types'
+import { api } from '../client'
 import { Empty, Loading, Notice, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { Tooltip } from '../components/ui/tooltip'
@@ -46,7 +47,7 @@ function WorldsActions({
       <Button
         disabled={blocked}
         onClick={() => {
-          void perform(() => window.api.worlds.import()).then(() => reload())
+          void perform(() => api.worlds.import()).then(() => reload())
         }}
       >
         <Upload size={15} />
@@ -57,7 +58,7 @@ function WorldsActions({
 }
 
 function WorldsList(): React.JSX.Element {
-  const { data, loading, reload } = useResource(window.api.worlds.list)
+  const { data, loading, reload } = useResource(api.worlds.list)
   const snapshot = useSnapshot()
   const busy = useAppStore((s) => s.busy)
   const { t } = useTranslation()
@@ -157,8 +158,8 @@ function WorldCard({ world, config, blocked, reload }: WorldCardProps): React.JS
           size="sm"
           disabled={blocked}
           onClick={() => {
-            void perform(() => window.api.configuration.save({ ...config, world: world.id })).then(
-              () => reload(),
+            void perform(() => api.configuration.save({ ...config, world: world.id })).then(() =>
+              reload(),
             )
           }}
         >
@@ -183,7 +184,7 @@ function WorldActions({ world, blocked, reload }: WorldActionsProps): React.JSX.
         variant="secondary"
         size="sm"
         onClick={() => {
-          void perform(() => window.api.worlds.open(world.id), false)
+          void perform(() => api.worlds.open(world.id), false)
         }}
       >
         <FolderOpen size={14} />
@@ -196,7 +197,7 @@ function WorldActions({ world, blocked, reload }: WorldActionsProps): React.JSX.
           aria-label={t('Экспорт')}
           disabled={blocked}
           onClick={() => {
-            void perform(() => window.api.worlds.export(world.id), false)
+            void perform(() => api.worlds.export(world.id), false)
           }}
         >
           <Download size={16} />
@@ -209,7 +210,7 @@ function WorldActions({ world, blocked, reload }: WorldActionsProps): React.JSX.
           aria-label={t('Копия мира')}
           disabled={blocked}
           onClick={() => {
-            void perform(() => window.api.worlds.copy(world.id)).then(() => reload())
+            void perform(() => api.worlds.copy(world.id)).then(() => reload())
           }}
         >
           <Copy size={16} />
@@ -222,7 +223,7 @@ function WorldActions({ world, blocked, reload }: WorldActionsProps): React.JSX.
           aria-label={t('Удалить')}
           disabled={blocked || world.active}
           onClick={() => {
-            void perform(() => window.api.worlds.delete(world.id)).then(() => reload())
+            void perform(() => api.worlds.delete(world.id)).then(() => reload())
           }}
         >
           <Trash2 size={16} />
