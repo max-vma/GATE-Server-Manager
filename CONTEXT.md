@@ -1,5 +1,43 @@
 # Контекст проекта
 
+## 2026-12-28 — упрощение входа без стандартного пароля
+
+По согласованному в диалоге варианту добавлены native first-admin setup и опциональный
+«Запомнить вход на этом компьютере». Общий admin/admin и логин не добавлялись.
+Параллельные пользовательские правки ROADMAP.md/WEB_MIGRATION_PLAN.md с отдельным этапом 8
+(автокаталоги, admin/admin, смена логина/пароля) сохранены; этот отдельный этап не реализован.
+
+Portable при первом открытии панели через трей предлагает создать/повторить пароль
+в Windows Forms окне. Только приватный initialize/ready канал принимает setup-admin с
+launcher token; HTTP без файлового токена не ослаблен. Первый пароль нельзя заменить
+повторной командой. Настройка только loopback без allowRemote/publicOrigin; standalone
+и remote используют прежний setup-token. При autostart форма не появляется до открытия панели.
+Пароль не идёт в URL/argv/environment/лог/временный файл; stdin явно UTF-8.
+Shutdown ждёт native credential write; потеря pipe не выдаёт отложенный ответ.
+
+Remember выключен по умолчанию. gate_remember — random 256-bit HttpOnly/SameSite=Strict
+cookie на 30 дней, Secure при HTTPS. Backend хранит только SHA-256 token hash в имени
+immutable JSON-записи remembered-devices, expiry/origin/admin identity. Не SQL-БД.
+Максимум 32 устройства; неизвестные/повреждённые файлы сохраняются и не дают доступ.
+Cookie устройства восстанавливает только новую сессию через /api/auth/session, не даёт
+прямого доступа к API/files/SSE; CSRF и instance обновляются, mutation не повторяется.
+Logout отзывает device и все его активные сессии; другие устройства не отзываются.
+Восстановление сессии отклоняется при конкурентном отзыве. Новый обычный вход снимает
+remember данного браузера. Origin/credentials change и expiry делают запись недействительной.
+
+Проверки: lint 0/0, typecheck/build; 214 unit/integration в 30 файлах, Browser E2E 6/6.
+Проверены native protocol/Unicode password через built Node и C# smoke без UI,
+remember после настоящего restart, logout/revocation, expiry, origin/admin binding,
+повреждённая запись, лимит, junction, отсутствие plaintext и свежий CSRF/instance.
+`pnpm dist:portable` собрал
+dist/GATE-0.1.0-windows-x64-6dcf8afef5d04aeda800489ef1e5b3af.zip;
+`pnpm test:portable -Archive <ZIP>` прошёл дважды без системного Node в PATH.
+Smoke теперь создаёт случайного администратора только во временной фикстуре, повторный
+запуск его не заменяет. Реальная ручная форма/клики и чистая Windows остаются приёмкой.
+Format-долг — прежние 53 файла; главный UI chunk 700.90 kB, 4 deprecated prod deps.
+`git diff --check` — код 0. Игра/depot/реальные saves и OS/network settings не трогались.
+Коммит/релиз не публиковались. Инструкции README/HTTP_API/WEB_UI/PORTABLE_WINDOWS обновлены.
+
 ## 2026-12-28 — веб-миграция, этап 7 (код готов, ручная приёмка ожидается)
 
 Electron удалён из исходников, зависимостей и сборки: host/bootstrap/window/security,

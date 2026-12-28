@@ -10,6 +10,8 @@ import { type AuthContext, registerAuth } from './auth-routes'
 import { AuthStore } from './auth-store'
 import { registerCommands } from './command-routes'
 import type { EventStream } from './events'
+import { nativeAdmin } from './native-admin'
+import { RememberedDevices } from './remembered-devices'
 import { installSecurity } from './security'
 import { Sessions } from './sessions'
 import { registerWeb } from './static'
@@ -21,22 +23,18 @@ export async function createHttpServer(
   events: EventStream,
   webDirectory?: string,
 ) {
-  const server = Fastify({
-    logger: false,
-    bodyLimit: 64 * 1024,
-    requestTimeout: 15_000,
-    connectionTimeout: 20_000,
-    keepAliveTimeout: 5000,
-    maxRequestsPerSocket: 1000,
-    onProtoPoisoning: 'error',
-    onConstructorPoisoning: 'error',
-    trustProxy: false,
-  })
+  const server = createServer()
   const origin = config.publicOrigin ?? `http://127.0.0.1:${config.port}`
   const store = new AuthStore(core.settings.root)
 
   await store.initialize()
-  const auth = { store, sessions: new Sessions(), origin, instance: randomUUID() }
+  const auth = {
+    store,
+    sessions: new Sessions(),
+    origin,
+    instance: randomUUID(),
+    devices: new RememberedDevices(core.settings.root, origin, () => store.identity),
+  }
 
   installSecurity(server, origin)
   registerAuth(server, auth)
@@ -61,19 +59,38 @@ export async function createHttpServer(
 
   server.get('/health', () => ({ service: 'gate-backend', ready: true, instance: auth.instance }))
   registerEvents(server, auth, events)
+  const native = nativeAdmin(store, config)
 
   return {
     server,
     origin,
     instance: auth.instance,
+    adminConfigured: native.configured,
+    setupAdmin: native.setup,
     close: async () => {
+      const setupDrain = native.close()
+
       events.close()
       transfers.stop()
-      await server.close()
+      await server.close().finally(() => setupDrain)
       await operations.drain()
       await transfers.close()
     },
   }
+}
+
+function createServer(): FastifyInstance {
+  return Fastify({
+    logger: false,
+    bodyLimit: 64 * 1024,
+    requestTimeout: 15_000,
+    connectionTimeout: 20_000,
+    keepAliveTimeout: 5000,
+    maxRequestsPerSocket: 1000,
+    onProtoPoisoning: 'error',
+    onConstructorPoisoning: 'error',
+    trustProxy: false,
+  })
 }
 
 function registerEvents(server: FastifyInstance, auth: AuthContext, events: EventStream): void {

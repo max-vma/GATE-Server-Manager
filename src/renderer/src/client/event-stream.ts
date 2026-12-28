@@ -3,7 +3,7 @@ import type { Snapshot } from '../../../shared/types'
 import type { PublicSnapshot } from '../../../shared/web-contracts'
 import { formConfig } from './config'
 import { refreshResources, useConnection } from './state'
-import { failure, http } from './transport'
+import { failure, http, type Session } from './transport'
 
 const bus = new EventTarget()
 let source: EventSource | undefined
@@ -78,7 +78,21 @@ function checkConnection(current: EventSource): void {
 
   checking.add(current)
   void http
-    .request('/api/auth/session')
+    .request<Session>('/api/auth/session')
+    .then((session) => {
+      if (source !== current) {
+        return
+      }
+
+      const restarted = http.session?.instance !== session.instance
+
+      http.session = session
+
+      if (restarted) {
+        stopEvents()
+        refreshResources()
+      }
+    })
     .catch(() => {
       if (useConnection.getState().status === 'expired') {
         current.close()

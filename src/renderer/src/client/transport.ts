@@ -7,7 +7,7 @@ import {
 } from '../../../shared/web-contracts'
 import { useConnection } from './state'
 
-interface Session {
+export interface Session {
   csrf: string
   instance: string
 }
@@ -83,11 +83,11 @@ export class HttpClient {
     }
   }
 
-  async login(password: string, token?: string): Promise<void> {
+  async login(password: string, token?: string, remember = false): Promise<void> {
     this.session = await this.request<Session>(`/api/auth/${token ? 'setup' : 'login'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(token ? { password, token } : { password }),
+      body: JSON.stringify(token ? { password, token, remember } : { password, remember }),
     })
     useConnection.setState({ authenticated: true, configured: true, status: 'connected' })
   }

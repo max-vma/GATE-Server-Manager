@@ -14,10 +14,14 @@ namespace Gate.Launcher
         private readonly Process process;
         private readonly string token;
         private readonly ManualResetEvent ready = new ManualResetEvent(false);
+        private readonly ManualResetEvent configured = new ManualResetEvent(false);
+        private readonly object inputLock = new object();
+        private StreamWriter input;
         private volatile bool verified;
         private volatile bool stopping;
         internal string Origin { get; private set; }
         internal string DataDirectory { get; private set; }
+        internal bool AdminConfigured { get; private set; }
         internal bool HasExited { get { return process.HasExited; } }
         internal int ExitCode { get { return process.ExitCode; } }
 
@@ -45,6 +49,7 @@ namespace Gate.Launcher
         internal void Start()
         {
             process.Start();
+            input = new StreamWriter(process.StandardInput.BaseStream, new System.Text.UTF8Encoding(false));
             // Reads are bounded; neither stderr nor the private handshake is written to disk.
             ThreadPool.QueueUserWorkItem(delegate { ReadOutput(); });
             ThreadPool.QueueUserWorkItem(delegate { DrainErrors(); });
@@ -69,7 +74,7 @@ namespace Gate.Launcher
                 }
             }
             catch (Exception) { }
-            finally { ready.Set(); }
+            finally { ready.Set(); configured.Set(); }
         }
 
         private void DrainErrors()
@@ -80,10 +85,19 @@ namespace Gate.Launcher
 
         private void HandleReady(string line)
         {
-            if (verified || stopping) return;
+            if (stopping) return;
             var message = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(line);
-            if ((string)message["type"] != "ready" || (string)message["token"] != token)
+            if ((string)message["token"] != token)
                 throw new InvalidDataException("Invalid backend identity.");
+            if (verified)
+            {
+                if ((string)message["type"] != "admin-configured")
+                    throw new InvalidDataException("Unexpected backend response.");
+                if ((bool)message["ok"]) AdminConfigured = true;
+                configured.Set();
+                return;
+            }
+            if ((string)message["type"] != "ready") throw new InvalidDataException("Missing backend identity.");
             string origin = (string)message["origin"];
             Uri uri = new Uri(origin);
             if (uri.Scheme != "http" || uri.Host != "127.0.0.1" || uri.AbsolutePath != "/" ||
@@ -106,12 +120,21 @@ namespace Gate.Launcher
             }
             Origin = origin;
             DataDirectory = (string)message["dataDirectory"];
+            AdminConfigured = (bool)message["adminConfigured"];
             verified = true;
             ready.Set();
         }
 
         internal bool WaitUntilReady(int milliseconds) { return ready.WaitOne(milliseconds) && verified && !process.HasExited; }
         internal bool WaitForExit(int milliseconds) { return process.WaitForExit(milliseconds); }
+
+        internal bool SetupAdmin(string password)
+        {
+            if (!verified || stopping || AdminConfigured) return false;
+            configured.Reset();
+            SendMessage(new { type = "setup-admin", token = token, password = password });
+            return configured.WaitOne(10000) && AdminConfigured && !process.HasExited;
+        }
 
         internal void RequestShutdown()
         {
@@ -123,8 +146,16 @@ namespace Gate.Launcher
 
         private void Send(string type)
         {
-            process.StandardInput.WriteLine(new JavaScriptSerializer().Serialize(new { type = type, token = token }));
-            process.StandardInput.Flush();
+            SendMessage(new { type = type, token = token });
+        }
+
+        private void SendMessage(object message)
+        {
+            lock (inputLock)
+            {
+                input.WriteLine(new JavaScriptSerializer().Serialize(message));
+                input.Flush();
+            }
         }
 
         // Windows argv quoting; never routed through cmd.exe or PowerShell.

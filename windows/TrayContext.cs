@@ -20,6 +20,7 @@ namespace Gate.Launcher
         private bool pendingOpen;
         private bool initialized;
         private bool exiting;
+        private bool configuring;
         private int ticks;
 
         internal TrayContext(string root, EventWaitHandle reopenEvent, bool openPanel)
@@ -77,8 +78,14 @@ namespace Gate.Launcher
 
         private void OpenPanel()
         {
-            if (!initialized || exiting || backend.HasExited) return;
-            Open(backend.Origin + "/");
+            if (!initialized || exiting || configuring || backend.HasExited) return;
+            configuring = true;
+            try
+            {
+                if (!backend.AdminConfigured && !PasswordSetup.Show(backend)) return;
+                Open(backend.Origin + "/");
+            }
+            finally { configuring = false; }
         }
 
         private void OpenLogs()

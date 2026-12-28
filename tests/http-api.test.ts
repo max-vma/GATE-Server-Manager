@@ -71,6 +71,40 @@ function headers() {
   }
 }
 
+function responseCookies(response: {
+  headers: { 'set-cookie'?: string | string[] | number }
+}): string {
+  const values = response.headers['set-cookie']
+  return (Array.isArray(values) ? values : [String(values)])
+    .map((value) => value.split(';')[0])
+    .join('; ')
+}
+
+async function rememberLogin() {
+  const response = await http.server.inject({
+    method: 'POST',
+    url: '/api/auth/login',
+    headers: headers(),
+    payload: { password, remember: true },
+  })
+  expect(response.statusCode).toBe(200)
+  return { response, cookies: responseCookies(response) }
+}
+
+async function restartHttp(publicOrigin?: string) {
+  await http.close()
+  http = await createHttpServer(
+    core,
+    {
+      host: '127.0.0.1',
+      port: 3210,
+      allowRemote: false,
+      publicOrigin,
+    },
+    events,
+  )
+}
+
 async function command(name: string, input?: unknown, requestId = randomUUID()) {
   return http.server.inject({
     method: 'POST',
@@ -97,6 +131,199 @@ async function finish(response: Awaited<ReturnType<typeof command>>) {
 }
 
 describe('authenticated HTTP transport over real application commands', () => {
+  it('remembers an opted-in browser across restart using hashed device credentials, but not as API authorization', async () => {
+    const { response, cookies } = await rememberLogin()
+    expect(String(response.headers['set-cookie'])).toContain('Max-Age=2592000')
+    const token = /gate_remember=([a-f0-9]{64})/.exec(cookies)![1]
+    const directory = path.join(temp, 'remembered-devices')
+    const files = await fs.readdir(directory)
+    expect(files).toHaveLength(1)
+    const record = await fs.readFile(path.join(directory, files[0]), 'utf8')
+    expect(record).not.toContain(token)
+    expect(record).not.toContain(password)
+    const instance = http.instance
+    await restartHttp()
+    expect(
+      (
+        await http.server.inject({
+          url: '/api/snapshot',
+          headers: { ...headers(), cookie: cookies },
+        })
+      ).statusCode,
+    ).toBe(401)
+    const restored = await http.server.inject({
+      url: '/api/auth/session',
+      headers: { ...headers(), cookie: cookies },
+    })
+    expect(restored.statusCode).toBe(200)
+    expect(restored.json<{ instance: string }>().instance).not.toBe(instance)
+    const session = responseCookies(restored)
+    expect(
+      (
+        await http.server.inject({
+          url: '/api/snapshot',
+          headers: { ...headers(), cookie: session },
+        })
+      ).statusCode,
+    ).toBe(200)
+    expect(
+      (
+        await http.server.inject({
+          method: 'POST',
+          url: '/api/commands/server.start',
+          headers: { ...headers(), cookie: session, 'x-csrf-token': 'stale-csrf' },
+          payload: { requestId: randomUUID() },
+        })
+      ).statusCode,
+    ).toBe(403)
+  })
+
+  it('revokes persistent login and all sessions of the remembered device on logout', async () => {
+    const { cookies, response } = await rememberLogin()
+    const rememberedOnly = cookies
+      .split('; ')
+      .filter((part) => part.startsWith('gate_remember='))
+      .join('; ')
+    const second = await http.server.inject({
+      url: '/api/auth/session',
+      headers: { ...headers(), cookie: rememberedOnly },
+    })
+    expect(second.statusCode).toBe(200)
+    const logout = await http.server.inject({
+      method: 'POST',
+      url: '/api/auth/logout',
+      headers: {
+        ...headers(),
+        cookie: cookies,
+        'x-csrf-token': response.json<{ csrf: string }>().csrf,
+      },
+    })
+    expect(logout.statusCode).toBe(200)
+    expect(String(logout.headers['set-cookie'])).toContain('gate_remember=;')
+    expect(await fs.readdir(path.join(temp, 'remembered-devices'))).toEqual([])
+    expect(
+      (
+        await http.server.inject({
+          url: '/api/snapshot',
+          headers: { ...headers(), cookie: responseCookies(second) },
+        })
+      ).statusCode,
+    ).toBe(401)
+    await restartHttp()
+    expect(
+      (
+        await http.server.inject({
+          url: '/api/auth/session',
+          headers: { ...headers(), cookie: cookies },
+        })
+      ).statusCode,
+    ).toBe(401)
+  })
+
+  it('does not persist ordinary sessions and expires remembered credentials after 30 days', async () => {
+    expect(await fs.readdir(temp)).not.toContain('remembered-devices')
+    const { cookies } = await rememberLogin()
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 30 * 24 * 3600_000 + 1)
+    expect(
+      (
+        await http.server.inject({
+          url: '/api/auth/session',
+          headers: { ...headers(), cookie: cookies },
+        })
+      ).statusCode,
+    ).toBe(401)
+  })
+
+  it('binds persistent login to the exact origin and administrator credentials', async () => {
+    const { cookies } = await rememberLogin()
+    await restartHttp('https://gate.example')
+    expect(
+      (
+        await http.server.inject({
+          url: '/api/auth/session',
+          headers: { host: 'gate.example', cookie: cookies },
+        })
+      ).statusCode,
+    ).toBe(401)
+    await http.close()
+    await fs.writeFile(
+      path.join(temp, 'admin.json'),
+      JSON.stringify({ version: 1, salt: 'a'.repeat(32), hash: 'b'.repeat(128) }),
+    )
+    http = await createHttpServer(
+      core,
+      { host: '127.0.0.1', port: 3210, allowRemote: false },
+      events,
+    )
+    expect(
+      (
+        await http.server.inject({
+          url: '/api/auth/session',
+          headers: { ...headers(), cookie: cookies },
+        })
+      ).statusCode,
+    ).toBe(401)
+  })
+
+  it('fails closed on corrupted device records without treating them as credentials', async () => {
+    const { cookies } = await rememberLogin()
+    const directory = path.join(temp, 'remembered-devices')
+    const [file] = await fs.readdir(directory)
+    await fs.writeFile(path.join(directory, file), '{broken')
+    await restartHttp()
+    expect(
+      (
+        await http.server.inject({
+          url: '/api/auth/session',
+          headers: { ...headers(), cookie: cookies },
+        })
+      ).statusCode,
+    ).toBe(401)
+    expect(await fs.readFile(path.join(directory, file), 'utf8')).toBe('{broken')
+  })
+
+  it('creates the first admin through the private capability without relaxing the HTTP token requirement', async () => {
+    await http.close()
+    await fs.unlink(path.join(temp, 'admin.json'))
+    http = await createHttpServer(
+      core,
+      { host: '127.0.0.1', port: 3210, allowRemote: false },
+      events,
+    )
+    expect(http.adminConfigured()).toBe(false)
+    expect(
+      (
+        await http.server.inject({
+          method: 'POST',
+          url: '/api/auth/setup',
+          headers: headers(),
+          payload: { password },
+        })
+      ).statusCode,
+    ).toBe(400)
+    await expect(http.setupAdmin('short')).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    await http.setupAdmin('native-private-пароль')
+    expect(http.adminConfigured()).toBe(true)
+    await expect(http.setupAdmin(password)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    const login = await http.server.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers: headers(),
+      payload: { password: 'native-private-пароль' },
+    })
+    expect(login.statusCode).toBe(200)
+    expect(await fs.readdir(temp)).not.toContain('admin-setup-token')
+    expect(await fs.readFile(path.join(temp, 'admin.json'), 'utf8')).not.toContain(
+      'native-private-пароль',
+    )
+  })
+
+  it('does not expose native setup for an explicitly remote origin', async () => {
+    await restartHttp('https://gate.example')
+    await expect(http.setupAdmin(password)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+
   it('keeps backend health separate from game readiness and enforces Host, Origin and authentication', async () => {
     const health = await http.server.inject({ url: '/health', headers: { host: '127.0.0.1:3210' } })
     expect(health.json()).toEqual({ service: 'gate-backend', ready: true, instance: http.instance })
@@ -145,8 +372,8 @@ describe('authenticated HTTP transport over real application commands', () => {
       payload: { password },
     })
     expect(login.statusCode).toBe(200)
-    expect(login.headers['set-cookie']).toContain('HttpOnly; SameSite=Strict')
-    expect(login.headers['set-cookie']).not.toContain(cookie)
+    expect(String(login.headers['set-cookie'])).toContain('HttpOnly; SameSite=Strict')
+    expect(String(login.headers['set-cookie'])).not.toContain(cookie)
     expect(
       (await http.server.inject({ method: 'POST', url: '/api/auth/logout', headers: headers() }))
         .statusCode,
@@ -307,10 +534,14 @@ describe('authenticated HTTP transport over real application commands', () => {
       method: 'POST',
       url: '/api/auth/login',
       headers: { host: 'gate.example', origin: 'https://gate.example' },
-      payload: { password },
+      payload: { password, remember: true },
     })
     expect(login.statusCode).toBe(200)
-    expect(login.headers['set-cookie']).toContain('; Secure')
+    expect(String(login.headers['set-cookie'])).toContain('; Secure')
+    const setCookies = login.headers['set-cookie']
+    expect(Array.isArray(setCookies)).toBe(true)
+    if (!Array.isArray(setCookies)) throw new Error('Missing session and remember cookies')
+    expect(setCookies.every((value) => value.endsWith('; Secure'))).toBe(true)
     expect((await http.server.inject({ url: '/health', headers: headers() })).statusCode).toBe(403)
   })
 

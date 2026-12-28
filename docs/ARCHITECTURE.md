@@ -56,12 +56,16 @@ Force-stop проверяет идентичность и не объявляе�
 Fastify раздаёт `out/web` и API с одного origin. Hash routes не требуют серверного роутинга.
 По умолчанию только `127.0.0.1:3210`; удалённый доступ требует явной настройки и HTTPS proxy.
 Проверяются Host/Origin/Fetch Metadata, session, CSRF и instance. CSP включён, CORS нет.
-Первичная настройка использует локальный admin-setup-token; сервер хранит scrypt hash,
+Первичная настройка Node использует локальный admin-setup-token; portable также принимает
+первый пароль из native-окна только по приватному launcher-каналу. Сервер хранит scrypt hash,
 cookie — HttpOnly/SameSite=Strict (Secure при HTTPS). Секрет игры не выдаётся через HTTP.
+Опциональный remembered-device token сохраняет вход на 30 дней после restart. На диске
+только хеш и metadata в remembered-devices; logout отзывает устройство и связанные сессии.
+Это не SQL-БД и не сохранение plaintext-пароля. API всё равно требует новую сессию/CSRF/instance.
 
 Mutation имеет requestId/operationId. При потере ответа клиент сверяет результат GET,
 не повторяет POST автоматически. Журнал операций ограничен памятью текущего runtime;
-после рестарта нужен новый вход и проверка фактического состояния.
+после рестарта нужна новая сессия (по паролю или remembered cookie) и проверка фактического состояния.
 
 SSE использует ограниченный replay, монотонный cursor, heartbeat, log watermark,
 дедупликацию и resync. Сессия проверяется также в потоке. React/Zustand сохраняют

@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -41,6 +41,12 @@ export class AuthStore {
     return Boolean(this.credentials)
   }
 
+  get identity(): string {
+    return createHash('sha256')
+      .update(JSON.stringify(this.credentials ?? null))
+      .digest('hex')
+  }
+
   async initialize(): Promise<void> {
     const file = path.join(this.directory, 'admin.json')
     const tokenFile = path.join(this.directory, 'admin-setup-token')
@@ -61,8 +67,14 @@ export class AuthStore {
   }
 
   async setup(token: string, password: string): Promise<void> {
+    invariant(equalToken(token, this.setupToken), 'UNAUTHORIZED', 'Authentication failed.')
+    await this.setupLocal(password)
+  }
+
+  // Only the authenticated private launcher channel may call this without the file token.
+  async setupLocal(password: string): Promise<void> {
     invariant(
-      !this.configured && !this.settingUp && equalToken(token, this.setupToken),
+      !this.configured && !this.settingUp && password.length >= 12 && password.length <= 256,
       'UNAUTHORIZED',
       'Authentication failed.',
     )

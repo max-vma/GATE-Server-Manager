@@ -76,11 +76,15 @@ void started
     if (!stopping && channel) {
       const config = await configuration
 
-      await channel.ready({
-        origin: runtime.origin,
-        instance: runtime.instance,
-        dataDirectory: config.dataDirectory,
-      })
+      await channel.ready(
+        {
+          origin: runtime.origin,
+          instance: runtime.instance,
+          dataDirectory: config.dataDirectory,
+          adminConfigured: runtime.adminConfigured(),
+        },
+        runtime.setupAdmin,
+      )
     }
 
     if (!stopping && !supervised)

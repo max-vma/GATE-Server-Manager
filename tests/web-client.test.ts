@@ -4,12 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { formConfig } from '../src/renderer/src/client/config'
 import { snapshot, stopEvents, subscribe } from '../src/renderer/src/client/event-stream'
 import { onRefresh, useConnection } from '../src/renderer/src/client/state'
-import { HttpClient } from '../src/renderer/src/client/transport'
+import { http, HttpClient } from '../src/renderer/src/client/transport'
 import { defaultServerConfig, defaultSettings } from '../src/shared/schemas'
 import type { PublicSnapshot } from '../src/shared/web-contracts'
 
 afterEach(() => {
   stopEvents()
+  http.session = undefined
   vi.unstubAllGlobals()
 })
 
@@ -29,6 +30,44 @@ class FixtureEventSource extends EventTarget {
 }
 
 describe('typed browser transport without preload', () => {
+  it('refreshes runtime identity and CSRF after remembered-session recovery without replaying a mutation', async () => {
+    vi.stubGlobal('EventSource', FixtureEventSource)
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            instance: 'old-runtime',
+            sequence: 0,
+            logSequence: 0,
+            snapshot: {
+              ok: true,
+              data: { config: defaultServerConfig, app: {}, logs: [], metrics: [] },
+            },
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ csrf: 'fresh-csrf', instance: 'new-runtime' })),
+      )
+    vi.stubGlobal('fetch', fetch)
+    http.session = { csrf: 'old-csrf', instance: 'old-runtime' }
+    const refresh = vi.fn()
+    const off = onRefresh(refresh)
+    await snapshot()
+    const source = FixtureEventSource.latest
+    source.onerror?.()
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce())
+    expect(http.session).toEqual({ csrf: 'fresh-csrf', instance: 'new-runtime' })
+    expect(source.close).toHaveBeenCalledOnce()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[1]?.[0]).toBe('/api/auth/session')
+    for (const call of fetch.mock.calls) {
+      expect((call[1] as RequestInit).method).toBeUndefined()
+    }
+    off()
+  })
+
   it('uses the snapshot cursor and log watermark, ignores duplicate SSE IDs and requests resync without mutations', async () => {
     const data: PublicSnapshot = {
       config: { ...defaultServerConfig, passwordSet: true, passwordLocked: false },

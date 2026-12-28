@@ -108,6 +108,8 @@ describe.skipIf(process.platform !== 'win32')(
       const data = await fs.readdir(path.join(root, 'данные менеджера'))
       expect(data).not.toContain('process.json')
       expect(data).not.toContain('steamcmd')
+      expect(data).toContain('admin.json')
+      expect(data).not.toContain('admin-setup-token')
     }, 60_000)
 
     it('signals the existing native owner from a second process rather than creating another backend', async () => {

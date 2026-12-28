@@ -25,6 +25,71 @@ function fixture() {
 afterEach(() => vi.useRealTimers())
 
 describe('private native launcher channel', () => {
+  it('does not publish an administrator reply after parent loss during setup', async () => {
+    const f = fixture()
+    let finish: (() => void) | undefined
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    f.send('initialize')
+    await f.channel.ready(details, () => pending)
+    f.input.write(
+      `${JSON.stringify({ type: 'setup-admin', token, password: 'private-password-fixture' })}\n`,
+    )
+    f.input.emit('end')
+    finish!()
+    await pending
+    await Promise.resolve()
+    expect(f.shutdown).toHaveBeenCalledOnce()
+    expect(f.text()).not.toContain('admin-configured')
+  })
+
+  it('sets up an administrator only after ready and authenticated input, without echoing the password', async () => {
+    const f = fixture()
+    const password = 'native-private-пароль'
+    const setup = vi.fn(async () => {})
+    f.send('initialize')
+    await f.channel.ready({ ...details, adminConfigured: false }, setup)
+    f.input.write(`${JSON.stringify({ type: 'setup-admin', token, password })}\n`)
+    await vi.waitFor(() => expect(f.text()).toContain('admin-configured'))
+    expect(setup).toHaveBeenCalledExactlyOnceWith(password)
+    expect(f.text()).toContain('"ok":true')
+    expect(f.text()).not.toContain(password)
+    f.send('shutdown')
+  })
+
+  it('does not call administrator setup with a foreign token or before ready', async () => {
+    for (const ready of [true, false]) {
+      const f = fixture()
+      const setup = vi.fn(async () => {})
+      f.send('initialize')
+      if (ready) await f.channel.ready(details, setup)
+      f.input.write(
+        `${JSON.stringify({
+          type: 'setup-admin',
+          token: ready ? 'b'.repeat(64) : token,
+          password: 'private-fixture-password',
+        })}\n`,
+      )
+      expect(setup).not.toHaveBeenCalled()
+      expect(f.shutdown).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('returns a generic setup rejection and drains on parent loss during setup', async () => {
+    const f = fixture()
+    const password = 'private-fixture-password'
+    f.send('initialize')
+    await f.channel.ready(details, async () => {
+      throw new Error(password)
+    })
+    f.input.write(`${JSON.stringify({ type: 'setup-admin', token, password })}\n`)
+    await vi.waitFor(() => expect(f.text()).toContain('"ok":false'))
+    expect(f.text()).not.toContain(password)
+    f.input.emit('end')
+    expect(f.shutdown).toHaveBeenCalledOnce()
+  })
+
   it('waits for a fragmented authenticated handshake before publishing instance identity', async () => {
     const f = fixture()
     const ready = f.channel.ready(details)

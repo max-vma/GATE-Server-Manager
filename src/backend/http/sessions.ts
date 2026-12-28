@@ -5,6 +5,16 @@ export interface Session {
   id: string
   csrf: string
   expires: number
+  device?: string
+}
+
+export function cookieValue(cookie: string | undefined, name: string): string | undefined {
+  const values = cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${name}=`))
+
+  return values?.length === 1 ? values[0].slice(name.length + 1) : undefined
 }
 
 export class Sessions {
@@ -25,7 +35,7 @@ export class Sessions {
     this.authenticating = false
   }
 
-  create(): Session {
+  create(device?: string): Session {
     for (const [id, session] of this.items) {
       if (session.expires <= Date.now()) {
         this.items.delete(id)
@@ -33,7 +43,12 @@ export class Sessions {
     }
 
     invariant(this.items.size < 32, 'RATE_LIMIT', 'Session limit reached.')
-    const session = { id: randomToken(), csrf: randomToken(), expires: Date.now() + 8 * 3600_000 }
+    const session = {
+      id: randomToken(),
+      csrf: randomToken(),
+      expires: Date.now() + 8 * 3600_000,
+      device,
+    }
 
     this.items.set(session.id, session)
 
@@ -41,11 +56,7 @@ export class Sessions {
   }
 
   get(cookie: string | undefined): Session {
-    const id = cookie
-      ?.split(';')
-      .map((part) => part.trim())
-      .find((part) => part.startsWith('gate_session='))
-      ?.slice(13)
+    const id = cookieValue(cookie, 'gate_session')
     const session = id ? this.items.get(id) : undefined
 
     invariant(session && session.expires > Date.now(), 'UNAUTHORIZED', 'Authentication required.')
@@ -63,6 +74,14 @@ export class Sessions {
 
   remove(session: Session): void {
     this.items.delete(session.id)
+  }
+
+  removeDevice(device: string): void {
+    for (const session of this.items.values()) {
+      if (session.device === device) {
+        this.items.delete(session.id)
+      }
+    }
   }
 
   valid(session: Session): boolean {

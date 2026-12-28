@@ -135,18 +135,30 @@ describe.skipIf(process.platform !== 'win32')(
         origin: string
         dataDirectory: string
       }
-      expect(message).toMatchObject({ type: 'ready', token, dataDirectory })
+      expect(message).toMatchObject({ type: 'ready', token, dataDirectory, adminConfigured: false })
       const health = await fetch(`${message.origin}/health`)
       expect(await health.json()).toEqual({
         service: 'gate-backend',
         ready: true,
         instance: message.instance,
       })
+      const password = 'native-entry-пароль'
+      first.child.stdin!.write(`${JSON.stringify({ type: 'setup-admin', token, password })}\n`)
+      await vi.waitFor(() => expect(first.output()).toContain('"type":"admin-configured"'))
+      expect(first.output()).toContain('"ok":true')
+      expect(first.output()).not.toContain(password)
+      const login = await fetch(`${message.origin}/api/auth/login`, {
+        method: 'POST',
+        headers: { Origin: message.origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+      expect(login.status).toBe(200)
       first.child.stdin!.end()
       expect(await first.exit).toBe(0)
       const log = await fs.readFile(path.join(dataDirectory, 'logs/main.log'), 'utf8')
       expect(log).not.toContain(token)
       expect(log).not.toContain('"token"')
+      expect(log).not.toContain(password)
     })
 
     it('recovers the ownership guard after a forced manager crash without stale lock deletion', async () => {

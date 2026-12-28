@@ -9,13 +9,14 @@ export function useLogin() {
   const [token, setToken] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
+  const [remember, setRemember] = useState(false)
 
   async function submit(): Promise<void> {
     setPending(true)
     setError(false)
 
     try {
-      await http.login(password, configured ? undefined : token)
+      await http.login(password, configured ? undefined : token, remember)
       setPassword('')
       setToken('')
       refreshResources()
@@ -26,5 +27,17 @@ export function useLogin() {
     }
   }
 
-  return { configured, status, password, setPassword, token, setToken, pending, error, submit }
+  return {
+    configured,
+    status,
+    password,
+    setPassword,
+    token,
+    setToken,
+    pending,
+    error,
+    submit,
+    remember,
+    setRemember,
+  }
 }

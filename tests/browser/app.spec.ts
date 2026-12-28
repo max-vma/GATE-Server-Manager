@@ -303,3 +303,25 @@ test('network reconnect and backend restart keep a dirty draft without replaying
     'private-game-fixture',
   )
 })
+
+test('remembered browser login survives backend restart and is revoked by logout', async ({
+  page,
+}) => {
+  await page.goto(`${url}/#/configuration`)
+  await expect(page.getByRole('heading', { name: 'Вход администратора' })).toBeVisible()
+  await page.getByLabel('Пароль администратора', { exact: true }).fill(adminPassword)
+  await page.getByLabel('Запомнить вход на этом компьютере', { exact: true }).check()
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page.getByText('Backend подключён', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.cookie)).not.toContain('gate_remember')
+  await stopFixture()
+  await startFixture()
+  await page.reload()
+  await expect(page.getByText('Backend подключён', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Название сервера', { exact: true })).toHaveValue('First-tab update')
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Вход администратора' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Вход администратора' })).toBeVisible()
+  expect(await fs.readdir(path.join(data, 'remembered-devices'))).toEqual([])
+})

@@ -35,6 +35,20 @@ export function LoginFields({ model }: { model: ReturnType<typeof useLogin> }): 
           onChange={(event) => model.setPassword(event.target.value)}
         />
       </label>
+      <label className="field">
+        <span>
+          <input
+            type="checkbox"
+            aria-label={t('Запомнить вход на этом компьютере')}
+            checked={model.remember}
+            onChange={(event) => model.setRemember(event.target.checked)}
+          />
+          {t('Запомнить вход на этом компьютере')}
+        </span>
+        <small>
+          {t('На 30 дней. Не включайте на общем компьютере. «Выйти» отзывает сохранённый вход.')}
+        </small>
+      </label>
     </>
   )
 }
