@@ -1,5 +1,6 @@
 import { LoaderCircle } from 'lucide-react'
 import { motion } from 'motion/react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
@@ -159,6 +160,8 @@ export function MainContent({
 }): React.JSX.Element {
   const { t } = useTranslation()
   const location = useLocation()
+  // Keep an opened wizard through installation completion and its configuration step.
+  const [startedUninstalled] = useState(() => !snapshot.installation.installed)
 
   return (
     <main className="main-content">
@@ -167,7 +170,7 @@ export function MainContent({
           {t('Настройки восстановлены после повреждения. Проверьте значения перед запуском.')}
         </Notice>
       ) : null}
-      {!onboarded && !snapshot.installation.installed ? (
+      {!onboarded && startedUninstalled ? (
         <Onboarding onClose={onCloseOnboarding} />
       ) : (
         <motion.div

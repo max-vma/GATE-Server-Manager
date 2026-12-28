@@ -8,6 +8,7 @@ import { createHandlers } from './commands/handlers'
 import { ConfigurationService } from './configuration'
 import { exists } from './infra'
 import { InstallationInspector } from './installation'
+import { prepareInstallationTarget } from './installation-target'
 import type { LogService } from './logging'
 import { MonitoringService } from './monitoring'
 import { networkInfo } from './network'
@@ -152,6 +153,7 @@ export class Application {
 
     try {
       this.assertOpen()
+      await prepareInstallationTarget(root)
       await this.steam.run(root, mode !== 'update')
       await this.settings.commit({ ...this.settings.data, updatedAt: new Date().toISOString() })
     } finally {

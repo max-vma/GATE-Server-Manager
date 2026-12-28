@@ -1,4 +1,4 @@
-import { FolderOpen, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -140,7 +140,7 @@ function LimitsPanel({ draft, onChange }: SettingsPanelProps): React.JSX.Element
   )
 }
 
-function StoragePanel({ app, dirty }: { app: AppInfo; dirty: boolean }): React.JSX.Element {
+function StoragePanel({ app }: { app: AppInfo }): React.JSX.Element {
   const { t } = useTranslation()
 
   return (
@@ -149,16 +149,6 @@ function StoragePanel({ app, dirty }: { app: AppInfo; dirty: boolean }): React.J
         <span>{t('Директория резервных копий')}</span>
         <code className="path-text">{app.backupDirectory}</code>
       </label>
-      <Button
-        variant="secondary"
-        disabled={dirty || app.capabilities?.desktop === false}
-        onClick={() => {
-          void perform(() => api.backups.selectDirectory())
-        }}
-      >
-        <FolderOpen size={15} />
-        {t('Выбрать папку')}
-      </Button>
       {app.capabilities?.desktop === false ? <BackendPaths /> : null}
       <label className="field storage-info">
         <span>USER DATA</span>
@@ -239,7 +229,7 @@ export function SettingsPage(): React.JSX.Element {
       <BehaviorPanel draft={draft} onChange={setDraft} />
       <div className="two-columns">
         <LimitsPanel draft={draft} onChange={setDraft} />
-        <StoragePanel app={snapshot.app} dirty={dirty} />
+        <StoragePanel app={snapshot.app} />
       </div>
       <Notice>
         {t(

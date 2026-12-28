@@ -9,11 +9,23 @@
 Нужны Windows x64, Node.js 24+, pnpm и собранный проект (быстрый старт — в README репозитория):
 
 ```powershell
-node out/backend/index.js --config "D:\GATE\backend.json"
+node out/backend/index.js
 ```
 
 Либо отдельно собрать backend: `pnpm build:backend`.
-Эквивалентный скрипт запуска: `pnpm backend --config "D:\GATE\backend.json"`.
+Эквивалентный скрипт запуска: `pnpm backend`. База вычисляется по расположению
+`out/backend/index.js`: в исходниках это корень проекта, в portable — папка GATE.exe,
+независимо от cwd. Без аргументов читается `backend.json` в базе, если он существует;
+иначе используется `data` в базе. Явный JSON: `pnpm backend --config "D:\GATE\backend.json"`.
+
+Для нового менеджера backend создаёт отдельные `server` и `backups` в базе.
+`steamcmd` там же подготавливается только после явного запуска установки через веб.
+Даже при внешнем dataDirectory база автоматических путей остаётся рядом с менеджером.
+Явные installDirectory/serverDirectory/backupDirectory имеют приоритет. Существующие
+сохранённые пути не переносятся и не сбрасываются; старый default backup остаётся
+в dataDirectory/backups, существующий dataDirectory/steamcmd продолжает использоваться.
+Только точные подпапки `server` и `backups` разрешены внутри защищённой базы менеджера;
+это не исключение для системных папок, ссылок, dataDirectory или источника миграции.
 
 Пример содержимого `backend.json`:
 
@@ -96,7 +108,8 @@ argv/environment/файл. Недоступный секрет блокируе�
 - serverDirectory подключает существующую установку с ожидаемым EXE. backupDirectory
   подключает существующий отдельный каталог архивов. Проверки подключения не меняют
   файлы установки/архивов и не запускают игру. Пути задаёт только локальный оператор,
-  не браузер. Каталоги внутри manager/system folders и вложенные backup запрещены.
+  не браузер. Кроме управляемых `server`/`backups`, каталоги внутри manager/system folders
+  и вложенные backup запрещены. Явно подключаемые папки должны существовать.
 - Исходный default backup-каталог не подключается автоматически для записи. Если архивы
   лежат внутри старого Electron userData, скопируйте их вместе с sidecar manifest JSON
   в отдельный каталог и укажите его явно. Подключать источник миграции как writable backup

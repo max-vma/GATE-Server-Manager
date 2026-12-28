@@ -11,19 +11,23 @@ Electron не используется.
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm backend --config "D:\GATE\backend.json"
+pnpm backend
 ```
 
-Минимальный локальный `backend.json` (абсолютные пути):
+Без аргументов база — корень проекта, определённый по `out/backend/index.js`, не cwd.
+Backend создаёт `data`, `server` и `backups`; `steamcmd` готовится при явной установке.
+Если рядом есть `backend.json`, он применяется. Необязательная явная конфигурация:
 
 ```json
 { "dataDirectory": "D:/GATE-data" }
 ```
 
 Откройте http://127.0.0.1:3210/. Первичная настройка требует локального файла
-`D:/GATE-data/admin-setup-token` и нового пароля администратора. Запуск backend не запускает игру.
-`pnpm dev --config "D:\GATE\backend.json"` пересобирает проект и запускает тот же backend;
-hot reload не предусмотрен. Каталоги установки задаются в локальном JSON, не из браузера.
+`data/admin-setup-token` и нового пароля администратора (при явном dataDirectory — в нём).
+Запуск backend не скачивает и не запускает игру. Кнопка «Установить сервер» в браузере
+показывает готовый путь, прогресс и отмену; запуск игры — отдельное действие.
+`pnpm dev` пересобирает проект и запускает тот же backend; hot reload не предусмотрен.
+`pnpm backend --config "D:\GATE\backend.json"` сохраняет поддержку явных путей и миграции.
 
 - [Backend, подключение установки и миграция старых данных](docs/BACKEND.md).
 - [Интерфейс, файловый обмен и ограничения](docs/WEB_UI.md).

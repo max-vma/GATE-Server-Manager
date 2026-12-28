@@ -40,6 +40,7 @@ Node в PATH, кириллицу/пробелы и drain; отсутствие N
 | Recovery без старой readiness, Query, restart/backoff и drain                           | `process.test.ts`, `monitoring.test.ts`, `restart-scheduler.test.ts`, `backend-runtime.test.ts`, `backend-entry.test.ts`, `windows-process.test.ts` |
 | Force-stop только после подтверждения и проверки идентичности                           | `browser-actions.test.ts`, `process.test.ts`, `windows-process.test.ts`                                                                             |
 | Native handshake, single instance, чужой порт, hidden Node, повторный drain             | `launcher-channel.test.ts`, `launcher-native.test.ts`, portable smoke                                                                               |
+| Автоматические каталоги, совместимость путей, неизвестные файлы, частичная установка    | `managed-directories.test.ts`, `web-installation.test.ts`, `steamcmd.test.ts`, `browser/installation.spec.ts`, portable smoke                       |
 
 Матрица указывает области, а не обещает исчерпывающее покрытие всех комбинаций.
 
@@ -95,3 +96,32 @@ HTTPS proxy/WAN и медленные uploads также не приняты. Н
 В поставке корневой README ссылается на единственное руководство `docs/PORTABLE_WINDOWS.md`,
 а TESTING включён вместе с остальными руководствами. Исходный код приложения не менялся;
 ручная Windows-приёмка и реальные игровые испытания не выполнялись.
+
+## Этап 8: каталоги и веб-установка (2026-12-28)
+
+Добавлены автоматические пути, запуск без обязательного backend.json, безопасный retry
+частичной установки и удалены неработающие кнопки выбора папок. Browser E2E использует
+отдельный test-only host с подменённым SteamCMD и запрещённым запуском игры: проверяет
+готовый путь, отсутствие загрузки до клика, прогресс, отмену, ошибку, повтор и переход
+к конфигурации без преждевременного закрытия мастера. Настоящий HTTP/SSE и ядро сохранены.
+Проверки отказа записи используют подмену EACCES, не изменение ACL компьютера.
+
+| Проверка                            | Результат                                                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                         | Успешно, 0 ошибок и 0 предупреждений                                                                                                |
+| `pnpm typecheck`, `pnpm build`      | Успешно; прежнее предупреждение UI chunk, теперь 700.68 kB                                                                          |
+| `pnpm test`                         | 228/228, 31 файл                                                                                                                    |
+| `pnpm test:web`                     | Chromium, 7/7                                                                                                                       |
+| `pnpm dist:portable`                | Успешно; прежние 4 deprecated production dependencies                                                                               |
+| `pnpm test:portable -Archive <ZIP>` | Два smoke без системного Node PATH; пути server/backups рядом с EXE, а не config/data/cwd, до установки нет SteamCMD/игровых файлов |
+| `pnpm format:check`                 | Код 1: прежние 53 незатронутых файла; затронутые файлы проверены отдельно                                                           |
+
+Проверенный ZIP: `dist/GATE-0.1.0-windows-x64-42907f65c07242babc48b88183a6d4b2.zip`.
+При добавлении smoke-assertions исправлено чтение settings.json как UTF-8 в Windows
+PowerShell 5.1: системная ANSI-кодировка искажала кириллицу при сравнении путей.
+Первый полный прогон обнаружил несовместимую старую тестовую фикстуру без метки владения;
+она теперь явно моделирует ранее управляемую установку. Все итоговые прогоны выше успешны,
+кроме известного общего долга Prettier. Архив собран до добавления этого итогового раздела.
+
+Административный вход не изменялся. Этап 8 целиком не закрыт; ручная чистая Windows,
+реальная загрузка depot/игра/saves, tray/autostart и upgrade/rollback остаются непроверенными.

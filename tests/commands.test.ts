@@ -7,6 +7,7 @@ import { executable, logs, saved } from '../src/main/abiotic'
 import { Application } from '../src/main/application'
 import { commandPolicy } from '../src/main/commands/contracts'
 import { atomicWrite } from '../src/main/infra/filesystem'
+import { prepareInstallationTarget } from '../src/main/installation-target'
 import { LogService } from '../src/main/logging'
 import { WindowsProcessDriver } from '../src/main/process-driver'
 import { AppError } from '../src/main/utils/errors'
@@ -198,6 +199,7 @@ describe('shared command execution on real application services', () => {
   })
 
   it('does not mark failed or cancelled installations as successful and permits retry', async () => {
+    await prepareInstallationTarget(core.root)
     await fs.rm(executable(core.root))
     const steam = vi
       .spyOn(core.steam, 'run')

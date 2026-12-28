@@ -1,4 +1,4 @@
-import { Download, FolderOpen, LoaderCircle, RefreshCw, ShieldCheck, Terminal } from 'lucide-react'
+import { Download, LoaderCircle, RefreshCw, ShieldCheck, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { InstallationInfo, InstallProgress, ServerStatus } from '../../../shared/types'
@@ -60,13 +60,7 @@ export function InstallationProgress(): React.JSX.Element {
   )
 }
 
-function InstallationHeader({
-  busy,
-  active,
-}: {
-  busy: number
-  active: boolean
-}): React.JSX.Element {
+function InstallationHeader(): React.JSX.Element {
   const { t } = useTranslation()
 
   return (
@@ -74,18 +68,6 @@ function InstallationHeader({
       eyebrow="SYSTEM / DEPLOYMENT"
       title={t('Установка и обновления')}
       description={t('Официальные файлы Steam. Локальная установка без учётной записи.')}
-      actions={
-        <Button
-          variant="secondary"
-          disabled={busy > 0 || active}
-          onClick={() => {
-            void perform(() => api.installation.detectExistingServer())
-          }}
-        >
-          <FolderOpen size={16} />
-          {t('Подключить существующий сервер')}
-        </Button>
-      }
     />
   )
 }
@@ -129,7 +111,7 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
     return (
       <div className="actions">
         <Button
-          disabled={!info.directory || busy > 0}
+          disabled={!info.directory || blocked}
           onClick={() => {
             void perform(() => api.installation.install())
           }}
@@ -162,14 +144,6 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
         <ShieldCheck size={16} />
         {t('Проверить файлы')}
       </Button>
-      <Button
-        variant="ghost"
-        onClick={() => {
-          void perform(() => api.installation.openDirectory(), false)
-        }}
-      >
-        {t('Открыть папку')}
-      </Button>
     </div>
   )
 }
@@ -196,16 +170,6 @@ function ServerInstallPanel({
       <div className="install-path">
         <span>{t('Путь установки')}</span>
         <code>{info.directory ?? t('Папка не выбрана')}</code>
-        <Button
-          variant="secondary"
-          disabled={busy > 0 || active}
-          onClick={() => {
-            void perform(() => api.installation.selectDirectory())
-          }}
-        >
-          <FolderOpen size={16} />
-          {t('Выбрать папку')}
-        </Button>
       </div>
       <InstallInfoGrid info={info} />
       {info.updatedAt ? (
@@ -239,8 +203,8 @@ function InstallationStatus({
   if (info.directory) return null
 
   return (
-    <Empty title={t('Начните с выбора папки')}>
-      {t('Рекомендуется отдельная директория вне Program Files.')}
+    <Empty title={t('Каталог сервера недоступен')}>
+      {t('Backend подготавливает каталоги автоматически. Проверьте журнал и права записи.')}
     </Empty>
   )
 }
@@ -254,7 +218,7 @@ export function InstallationPage(): React.JSX.Element {
 
   return (
     <>
-      <InstallationHeader busy={busy} active={active} />
+      <InstallationHeader />
       <ServerInstallPanel info={info} status={snapshot.server.status} busy={busy} active={active} />
       <InstallationStatus info={info} progress={snapshot.progress} />
       <Notice>

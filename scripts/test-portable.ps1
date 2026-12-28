@@ -39,6 +39,13 @@ try {
     if (!$log.Contains('Node backend initialized')) { throw 'Backend did not initialize.' }
     if ($log.Contains('"token"')) { throw 'Private launcher protocol leaked into log.' }
     if (Test-Path (Join-Path $temp 'data/process.json')) { throw 'Unexpected game process metadata.' }
+    $settings = Get-Content (Join-Path $temp 'data/settings.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($settings.directory -ne (Join-Path $root 'server')) { throw 'Default server path must be beside GATE.exe, not data/config/cwd.' }
+    if ($settings.backupDirectory -ne (Join-Path $root 'backups')) { throw 'Default backups must be beside GATE.exe.' }
+    if (!(Test-Path (Join-Path $root 'server') -PathType Container)) { throw 'Default server directory was not prepared.' }
+    if (!(Test-Path (Join-Path $root 'backups') -PathType Container)) { throw 'Default backup directory was not prepared.' }
+    if (Get-ChildItem (Join-Path $root 'server') -Force) { throw 'Startup must not download or claim a game installation.' }
+    if (Test-Path (Join-Path $root 'steamcmd')) { throw 'SteamCMD must be prepared only on explicit install.' }
     Write-Output 'Portable ZIP smoke: passed twice without system Node PATH.'
     Write-Output "Isolated fixture: $temp"
 } finally {

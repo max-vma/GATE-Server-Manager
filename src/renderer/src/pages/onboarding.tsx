@@ -18,7 +18,6 @@ interface OnboardingState {
   step: number
   installing: boolean
   setStep: (step: number) => void
-  select: (existing: boolean) => Promise<void>
   install: () => Promise<void>
 }
 
@@ -32,22 +31,6 @@ function useOnboarding(): OnboardingState {
   const snapshot = useSnapshot()
   const [step, setStep] = useState(() => initialStep(snapshot.installation))
   const [installing, setInstalling] = useState(false)
-
-  async function select(existing: boolean): Promise<void> {
-    const selection = existing
-      ? api.installation.detectExistingServer()
-      : api.installation.selectDirectory()
-
-    try {
-      const selected = await unwrap(selection)
-
-      if (!selected) return
-      await useAppStore.getState().load()
-      setStep(selected.existingServer ? 3 : 1)
-    } catch {
-      /* Central error dialog. */
-    }
-  }
 
   async function install(): Promise<void> {
     setStep(2)
@@ -64,7 +47,7 @@ function useOnboarding(): OnboardingState {
     }
   }
 
-  return { step, installing, setStep, select, install }
+  return { step, installing, setStep, install }
 }
 
 interface InstallStepProps {
@@ -155,7 +138,7 @@ function CompleteStep({ onClose }: { onClose: () => void }): React.JSX.Element {
 }
 
 export function Onboarding({ onClose }: { onClose: () => void }): React.JSX.Element {
-  const { step, installing, setStep, select, install } = useOnboarding()
+  const { step, installing, setStep, install } = useOnboarding()
   const { t } = useTranslation()
   const snapshot = useSnapshot()
 
@@ -169,14 +152,7 @@ export function Onboarding({ onClose }: { onClose: () => void }): React.JSX.Elem
       </div>
       <WizardSteps step={step} />
       {step === 0 ? <BackendPaths /> : null}
-      {step === 1 ? (
-        <DirectoryStep
-          info={snapshot.installation}
-          onBack={() => setStep(0)}
-          onSelect={() => select(false)}
-          onInstall={install}
-        />
-      ) : null}
+      {step === 1 ? <DirectoryStep info={snapshot.installation} onInstall={install} /> : null}
       {step === 2 ? (
         <InstallStep installing={installing} onBack={() => setStep(1)} onInstall={install} />
       ) : null}

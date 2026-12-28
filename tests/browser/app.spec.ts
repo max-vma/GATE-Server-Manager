@@ -46,8 +46,10 @@ test.beforeAll(async () => {
   game = path.join(root, 'synthetic game')
   const config = path.join(root, 'backend.json')
   const port = await freePort()
+  const backupDirectory = path.join(root, 'backups')
 
   url = `http://127.0.0.1:${port}`
+  await fs.mkdir(backupDirectory)
   await atomicWrite(executable(game), 'fixture executable: never started')
   await atomicWrite(
     sandboxFile(game, 'Cascade'),
@@ -55,7 +57,7 @@ test.beforeAll(async () => {
   )
   await atomicWrite(
     config,
-    JSON.stringify({ dataDirectory: data, serverDirectory: game, http: { port } }),
+    JSON.stringify({ dataDirectory: data, serverDirectory: game, backupDirectory, http: { port } }),
   )
   await startFixture()
 })

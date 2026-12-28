@@ -70,6 +70,28 @@ function zipResponse(name: string): Response {
 }
 
 describe('SteamCMD lifecycle with mocked network and child process', () => {
+  it('refuses unknown SteamCMD files before downloading or deleting staging-like names', async () => {
+    const file = path.join(steam.directory, 'extract', 'valuable.txt')
+    await atomicWrite(file, 'preserve')
+    await expect(steam.run(target, true)).rejects.toMatchObject({
+      code: 'STEAMCMD_DIRECTORY_NOT_EMPTY',
+    })
+    expect(await fs.readFile(file, 'utf8')).toBe('preserve')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('rejects a linked SteamCMD executable without spawning it', async () => {
+    const external = path.join(temp, 'external.exe')
+    await atomicWrite(external, 'preserve')
+    await fs.mkdir(steam.directory)
+    // A junction needs no symlink privilege on Windows and is rejected before executable use.
+    await fs.symlink(temp, path.join(steam.directory, 'steamcmd.exe'), 'junction')
+    await expect(steam.run(target, true)).rejects.toMatchObject({ code: 'LINK_PATH' })
+    expect(await fs.readFile(external, 'utf8')).toBe('preserve')
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
   it('closes by cancelling the owned child and permanently rejects subsequent runs', async () => {
     await atomicWrite(path.join(steam.directory, 'steamcmd.exe'), 'fixture')
     const cancelled = expect(steam.run(target, false)).rejects.toMatchObject({ code: 'CANCELLED' })

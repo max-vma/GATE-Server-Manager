@@ -13,13 +13,7 @@ import { failure, http } from './transport'
 const success = (): Result<void> => ({ ok: true, data: undefined })
 
 function directory() {
-  toast.info(
-    i18n.t(
-      'Каталоги находятся на backend. Укажите installDirectory/serverDirectory и backupDirectory в локальном backend.json и перезапустите backend.',
-    ),
-  )
-
-  return Promise.resolve({ ok: true as const, data: null })
+  return Promise.resolve(failure('UNSUPPORTED', 'Каталоги подготавливает backend автоматически.'))
 }
 
 async function stop() {

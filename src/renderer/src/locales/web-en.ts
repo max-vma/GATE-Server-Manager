@@ -1,6 +1,9 @@
 export const webEnglish = {
-  'Каталоги находятся на backend. Укажите installDirectory/serverDirectory и backupDirectory в локальном backend.json и перезапустите backend.':
-    'Directories are on the backend. Set installDirectory/serverDirectory and backupDirectory in local backend.json, then restart the backend.',
+  'Каталоги подготавливает backend автоматически.':
+    'The backend prepares directories automatically.',
+  'Каталог сервера недоступен': 'Server directory unavailable',
+  'Backend подготавливает каталоги автоматически. Проверьте журнал и права записи.':
+    'The backend prepares directories automatically. Check the log and write permissions.',
   'Путь установки показан на странице. Папка находится на backend.':
     'The installation path is shown on this page. The folder is on the backend.',
   'Мир на backend: {{id}}': 'World on the backend: {{id}}',
@@ -35,6 +38,6 @@ export const webEnglish = {
     'Data changed in another tab or application. Reload before saving.',
   'Очистить пароль сервера? Сервер станет доступен без пароля после следующего запуска.':
     'Clear the server password? The next launch will allow access without a password.',
-  'Каталоги находятся на backend, не в браузере. В локальном backend.json задайте installDirectory для новой установки в пустую папку или serverDirectory для существующего сервера; backupDirectory — для архивов. Перезапустите backend. Папки ОС и данные менеджера использовать нельзя.':
-    'Directories are on the backend, not in the browser. In local backend.json set installDirectory for an empty new installation, serverDirectory for an existing server, and backupDirectory for archives. Restart the backend. Do not use OS or manager data folders.',
+  'Каталоги подготавливает backend автоматически. Здесь показаны фактические пути на компьютере сервера; браузер не выбирает локальные папки. Существующие данные не переносятся.':
+    'The backend prepares directories automatically. These are actual paths on the server computer; the browser does not select local folders. Existing data is not moved.',
 }

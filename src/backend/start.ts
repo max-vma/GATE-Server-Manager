@@ -11,6 +11,7 @@ import { headlessActions } from './headless-actions'
 import { EventStream } from './http/events'
 import { attachHttp, type BackendRuntime } from './http-runtime'
 import { initializeBackendSettings } from './initialize-settings'
+import { steamDirectory, validateManagerBase } from './managed-directories'
 
 export async function startBackend(
   config: BackendConfiguration,
@@ -23,21 +24,23 @@ export async function startBackend(
     'This backend currently supports Windows only.',
   )
   const events = new EventStream()
-  const logs = new LogService(
-    (lines) => events.emit('logs', lines),
-    new RotatingFileSink({ directory: path.join(config.dataDirectory, 'logs') }),
-  )
-  const protectedDirectories = [
-    resources,
-    config.dataDirectory,
+  const base = path.resolve(resources, '../../..')
+  const systemDirectories = [
     process.env.SystemRoot,
     process.env.ProgramFiles,
     process.env['ProgramFiles(x86)'],
   ].filter((value): value is string => Boolean(value))
 
+  validateManagerBase(base, systemDirectories)
+  const logs = new LogService(
+    (lines) => events.emit('logs', lines),
+    new RotatingFileSink({ directory: path.join(config.dataDirectory, 'logs') }),
+  )
+  const protectedDirectories = [base, resources, config.dataDirectory, ...systemDirectories]
+
   const runtime = await startApplication({
     dataDirectory: config.dataDirectory,
-    steamDirectory: path.join(config.dataDirectory, 'steamcmd'),
+    steamDirectory: await steamDirectory(base, config.dataDirectory),
     version,
     protectedDirectories,
     processDriver: new WindowsProcessDriver(path.join(resources, 'process.ps1')),
@@ -46,7 +49,7 @@ export async function startBackend(
     emit: (name, value) => events.emit(name, value),
     desktop: headlessActions,
     initializeSettings: (settings) =>
-      initializeBackendSettings(settings, config, protectedDirectories),
+      initializeBackendSettings(settings, config, protectedDirectories, base),
   })
   const httpConfig = config.http ?? { host: '127.0.0.1', port: 3210, allowRemote: false }
 

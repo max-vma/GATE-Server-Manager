@@ -221,8 +221,8 @@ describe.skipIf(process.platform !== 'win32')(
       expect((await driver.inspect(exe)).some((candidate) => candidate.pid === idle.pid)).toBe(true)
     })
 
-    it('rejects missing or invalid startup configuration without echoing its values', async () => {
-      const missing = launch([])
+    it('rejects incomplete or invalid startup configuration without echoing its values', async () => {
+      const missing = launch(['--config'])
       expect(await missing.exit).toBe(1)
       expect(missing.output()).toContain('BACKEND_CONFIGURATION')
       await atomicWrite(

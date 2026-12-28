@@ -3,20 +3,25 @@ import path from 'node:path'
 
 import { executable } from '../main/abiotic'
 import { exists, rejectLinks } from '../main/infra/filesystem'
+import { inspectInstallationTarget } from '../main/installation-target'
 import { migrateSettings, type SettingsService, type StoredData } from '../main/settings'
 import { copySettings } from '../main/settings/migration'
 import { readSettingsText } from '../main/settings/repository'
 import { invariant } from '../main/utils/errors'
-import { isDriveRoot, pathsOverlap } from '../main/utils/paths'
+import { pathsOverlap } from '../main/utils/paths'
 import type { BackendConfiguration } from './configuration'
+import {
+  automaticReferences,
+  validateDataSeparation,
+  validateManagedPath,
+} from './managed-directories'
 
-async function validateDirectory(directory: string, protectedDirectories: string[]): Promise<void> {
-  invariant(!isDriveRoot(directory), 'UNSAFE_DIRECTORY', 'Select a folder, not a drive root.')
-  invariant(
-    !protectedDirectories.some((root) => pathsOverlap(root, directory)),
-    'UNSAFE_DIRECTORY',
-    'Attached directories must be outside protected manager/system folders.',
-  )
+async function validateDirectory(
+  directory: string,
+  protectedDirectories: string[],
+  base?: string,
+): Promise<void> {
+  validateManagedPath(directory, protectedDirectories, base)
   await rejectLinks(directory)
   invariant(
     (await fs.stat(directory)).isDirectory(),
@@ -28,7 +33,14 @@ async function validateDirectory(directory: string, protectedDirectories: string
 async function validateConfiguredPaths(
   config: BackendConfiguration,
   protectedDirectories: string[],
+  base?: string,
 ): Promise<void> {
+  validateDataSeparation(
+    config,
+    [config.serverDirectory, config.installDirectory, config.backupDirectory].filter(
+      (value): value is string => Boolean(value),
+    ),
+  )
   const protectedRoots = [
     ...protectedDirectories,
     config.dataDirectory,
@@ -36,7 +48,7 @@ async function validateConfiguredPaths(
   ]
 
   if (config.serverDirectory) {
-    await validateDirectory(config.serverDirectory, protectedRoots)
+    await validateDirectory(config.serverDirectory, protectedRoots, base)
     await rejectLinks(executable(config.serverDirectory))
     invariant(
       await exists(executable(config.serverDirectory)),
@@ -45,17 +57,11 @@ async function validateConfiguredPaths(
     )
   }
 
-  if (config.backupDirectory) await validateDirectory(config.backupDirectory, protectedRoots)
+  if (config.backupDirectory) await validateDirectory(config.backupDirectory, protectedRoots, base)
 
   if (config.installDirectory) {
-    await validateDirectory(config.installDirectory, protectedRoots)
-    await rejectLinks(executable(config.installDirectory))
-    invariant(
-      (await fs.readdir(config.installDirectory)).length === 0 ||
-        (await exists(executable(config.installDirectory))),
-      'INSTALL_DIRECTORY_NOT_EMPTY',
-      'Fresh installation requires an empty directory or the expected server executable.',
-    )
+    await validateDirectory(config.installDirectory, protectedRoots, base)
+    await inspectInstallationTarget(config.installDirectory)
   }
 
   const installation = config.serverDirectory ?? config.installDirectory
@@ -110,7 +116,9 @@ async function applyReferences(
     next.directory !== settings.data.directory ||
     next.backupDirectory !== settings.data.backupDirectory
   ) {
-    next.passwordRequired ||= Boolean(config.serverDirectory && !next.secret)
+    next.passwordRequired ||= Boolean(
+      next.directory && !next.secret && (await exists(executable(next.directory))),
+    )
     await settings.commit(next)
   }
 }
@@ -154,14 +162,24 @@ export async function initializeBackendSettings(
   settings: SettingsService,
   config: BackendConfiguration,
   protectedDirectories: string[],
+  base?: string,
 ): Promise<void> {
-  await validateConfiguredPaths(config, protectedDirectories)
+  await validateConfiguredPaths(config, protectedDirectories, base)
   if (config.migrateFrom)
     await copySettings(config.migrateFrom, config.dataDirectory, {
       serverDirectory: config.serverDirectory,
       protectedDirectories,
     })
   await requireCurrentTarget(config.dataDirectory)
+  const fresh =
+    !(await exists(path.join(config.dataDirectory, 'settings.json'))) &&
+    !(await exists(path.join(config.dataDirectory, 'settings.json.bak')))
+
   await settings.load()
-  await applyReferences(settings, config)
+  const references = base
+    ? await automaticReferences(settings, config, { base, protectedDirectories, fresh })
+    : config
+
+  await validateConfiguredPaths(references, protectedDirectories, base)
+  await applyReferences(settings, references)
 }

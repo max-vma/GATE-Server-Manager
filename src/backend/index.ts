@@ -24,7 +24,10 @@ if (supervised) {
   process.stderr.on('error', () => {})
 }
 
-const configuration = readBackendConfiguration(supervised ? args.slice(1) : args)
+const configuration = readBackendConfiguration(
+  supervised ? args.slice(1) : args,
+  path.resolve(resources, '../../..'),
+)
 const started = configuration.then((config) => startBackend(config, resources, GATE_VERSION))
 
 async function shutdown(): Promise<void> {

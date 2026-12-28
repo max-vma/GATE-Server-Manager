@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { z } from 'zod'
 
-import { rejectLinks } from '../main/infra/filesystem'
+import { exists, rejectLinks } from '../main/infra/filesystem'
 import { invariant } from '../main/utils/errors'
 
 const absoluteDirectory = z
@@ -51,7 +51,19 @@ export const backendConfigurationSchema = z
 export type BackendConfiguration = z.infer<typeof backendConfigurationSchema>
 export type HttpConfiguration = NonNullable<BackendConfiguration['http']>
 
-export async function readBackendConfiguration(args: string[]): Promise<BackendConfiguration> {
+export async function readBackendConfiguration(
+  args: string[],
+  base?: string,
+): Promise<BackendConfiguration> {
+  if (!args.length && base) {
+    const file = path.join(base, 'backend.json')
+
+    await rejectLinks(file)
+    if (await exists(file)) return readBackendConfiguration(['--config', file])
+
+    return backendConfigurationSchema.parse({ dataDirectory: path.join(base, 'data') })
+  }
+
   invariant(
     args.length === 2 && args[0] === '--config' && path.isAbsolute(args[1]),
     'BACKEND_CONFIGURATION',
