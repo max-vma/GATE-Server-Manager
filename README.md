@@ -31,8 +31,7 @@ Backend создаёт `data`, `server` и `backups`; `steamcmd` готовит�
 
 - [Backend, подключение установки и миграция старых данных](docs/BACKEND.md).
 - [Интерфейс, файловый обмен и ограничения](docs/WEB_UI.md).
-- [HTTP/SSE, сессии и HTTPS reverse proxy](docs/HTTP_API.md).
-- [Архитектура](docs/ARCHITECTURE.md), [план и состояние](ROADMAP.md).
+- [Текущие требования и очередь решений](openspec/README.md).
 
 Проверочный portable ZIP без Electron: `pnpm dist:portable`.
 [Запуск через GATE.exe, трей и ограничения](docs/PORTABLE_WINDOWS.md).

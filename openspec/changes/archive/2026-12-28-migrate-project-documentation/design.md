@@ -7,6 +7,11 @@
 существующая документация уже описывает Node backend, браузер и native launcher.
 Результаты испытаний взяты из docs/TESTING.md, новые прогоны на стадии предложения не выполнялись.
 
+Исходная ревизия apply: `fbbdbbf0ca19486b2ebed7d9fdd20d77980cb4c8`, ветка
+`feat/openspect`. Рабочая копия перед apply чистая. `git diff b240b8d HEAD --stat`
+показывает только добавление OpenSpec/навыков и этого предложения: код, контракты и
+исходные руководства не изменились. Навыки/конфигурация пользователя сохраняются.
+
 Важные подтверждения из кода и инструментов:
 
 - package.json содержит backend/web/portable команды, а не Electron-команды.
@@ -206,3 +211,151 @@ docs/PORTABLE_WINDOWS.md; схема каталога приложения и ru
 руководства из исходного коммита, прежние ссылки и copy-list вместе; новые baseline docs
 сохранить либо удалить по согласованному решению. Не использовать hard reset и не откатывать
 чужую работу. Ни миграция, ни её откат не меняют игру, credentials или пользовательские данные.
+
+## Аудит переноса разделов
+
+Исходники — файлы ревизии `fbbdbbf`. Это карта назначения, не отметка выполненной
+приёмки. Полнота каждой группы проверяется перед закрытием соответствующих задач;
+удаление разрешается только после сверки всех назначений с созданным содержимым.
+Пути specs ниже относительны openspec/specs; названия исходных файлов исторические.
+
+| Исходный документ и раздел                    | Категория                       | Назначение и сохраняемые детали                                                                                                                                                                                                  |
+| --------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CONTEXT: Текущее состояние                    | Текущий контракт                | Десять specs: Windows backend/browser/native, executor, Query/force-stop, settings/INI/DPAPI, HTTP/SSE, native/token/remember, automatic paths; отсутствие web folder picker                                                     |
+| CONTEXT: Что дальше                           | Будущее / приёмка               | openspec/README: этапы/credentials/Linux; TESTING: clean Windows/autostart/другой пользователь/upgrade; AGENTS: запреты без согласия                                                                                             |
+| CONTEXT: Где искать подробности               | Навигация / история             | README и openspec/README; TESTING сохраняет историю проверок; старые отчёты доступны в Git                                                                                                                                       |
+| ROADMAP: Ближайшие этапы                      | Текущий / будущее / приёмка     | Baseline specs для выполненного; openspec/README: этап 8 неполон, admin/admin не согласован, Linux только после условий; TESTING: этап 7/игра/saves не приняты, релиз не опубликован                                             |
+| ROADMAP: Технический долг                     | Будущее / неизвестно            | openspec/README: все пункты Prettier/chunk/deprecated/peer, EN/error/loading/notifications, PowerShell/SecretStorage/inspection/world lists/already-up-to-date, retention/ZIP, portable size, proxy/uploads                      |
+| ROADMAP: Вне поставки                         | Ограничение / будущее           | openspec/README: service/updater/signing/macOS/ARM64; server-lifecycle/network/RESEARCH: не обещать RCON/баны/save/WAN                                                                                                           |
+| WEB_MIGRATION_PLAN: Границы                   | Текущий / вне объёма            | backend-runtime/windows-portable и openspec/README: одна установка, backend-владелец, не менять язык backend/роли/плагины/UI stack при переносе; service/macOS/ARM64 отдельно                                                    |
+| WEB_MIGRATION_PLAN: Этап 7                    | Свидетельство / приёмка         | TESTING: выполненные автоматические проверки без статуса ручной clean-Windows приёмки; publication только отдельно                                                                                                               |
+| WEB_MIGRATION_PLAN: Этап 8, каталоги          | Текущий контракт                | server-installation: server/steamcmd/backups/data, entry-based base, создание/проверки, явная загрузка/отдельный старт, пути/права/links/unknown files/legacy compatibility                                                      |
+| WEB_MIGRATION_PLAN: Этап 8, администратор     | Будущее / текущие защиты        | openspec/README: полностью сохранить вариант admin/admin, local-only включая proxy, current-password/atomic/revoke/migration; administrator-auth/http-api: уже существующие hashing/rate-limit/cookies/CSRF, не сбрасывать admin |
+| WEB_MIGRATION_PLAN: Этап 8, проверки/сценарий | Свидетельство / будущее         | TESTING: mock paths/cancel/error/retry и незакрытая ручная приёмка; openspec/README: целевой простой запуск и будущие auth acceptance criteria без отметок ready                                                                 |
+| WEB_MIGRATION_PLAN: Этап 9                    | Будущее                         | openspec/README: все пункты Wine process identity/SteamCMD/case/UID/GID/links/atomic/nonprivileged/volumes/Compose/TCP-UDP/health/restart/stop/PID1/SecretStorage/UPnP/logs/CI/ARM64; сохранение не гарантируется                |
+| WEB_MIGRATION_PLAN: Порядок/согласие          | Процесс                         | AGENTS, CODE_STYLE, TESTING: проверки после этапа, остановка, отдельное согласие на depot/игру/saves/ОС/сеть                                                                                                                     |
+| ARCHITECTURE: Слои и зависимости              | Текущий контракт / справка      | backend-runtime/http-api: границы system/UI/shared, legacy DesktopActions не публичный транспорт; BACKEND: фактическая схема каталогов, исторические имена main/renderer                                                         |
+| ARCHITECTURE: Автоматические пути             | Текущий контракт                | server-installation: legacy fallback, exact subfolder exemptions, marker retry, unique Steam staging без overwrite                                                                                                               |
+| ARCHITECTURE: Команды и состояние             | Текущий контракт                | backend-runtime/server-lifecycle: lock/stopped checks/read-cancel/shutdown, отдельный InstallProgress, Query/identity/recovery/force-stop                                                                                        |
+| ARCHITECTURE: HTTP и браузер                  | Текущий контракт                | http-api/administrator-auth/browser-client: auth/security/instance/cookies/remember, dedup/replay/resync/drafts/confirmed, staging/download session/cleanup                                                                      |
+| ARCHITECTURE: Данные и секреты                | Текущий контракт                | configuration-storage/worlds-backups: revisions/backup/corruption/future/INI/CRC, provider envelope/DPAPI/stdin, copy-only legacy migration                                                                                      |
+| ARCHITECTURE: Launcher/сборка/завершение      | Текущий контракт                | windows-portable/backend-runtime: private token/health/single instance/HKCU consent/bundled Node/drain; браузер/выход не останавливают и не сохраняют игру                                                                       |
+| ARCHITECTURE: Проверки/ограничения            | Свидетельство / приёмка         | TESTING: fixtures/real PowerShell vs real game not run; openspec/README: Linux/Wine/Docker отложены                                                                                                                              |
+| HTTP_API: Запуск/первичная настройка          | Текущий контракт / инструкция   | http-api/administrator-auth: loopback/busy port, token/native/12–256/scrypt/exclusive create/corrupt refusal/ACL; BACKEND: JSON examples and native vs standalone                                                                |
+| HTTP_API: Сессии и ограничения                | Текущий контракт                | administrator-auth: 8h/30d/32 sessions/32 devices/hash/origin/admin binding/logout/expiry/global 5/min; http-api: 64KiB/15s/no-store/no secrets; BACKEND: операторский отзыв remembered devices без удаления admin               |
+| HTTP_API: Реестр/выполнение                   | Текущий контракт                | http-api: health/read/commands/operations/requests/cancel routes, UUID/202/instance, dedup/409, 1000 ops/16MiB/slot cancellation/BUSY; server-installation: directory backend-only/new request retry                             |
+| HTTP_API: Пароль/подтверждения                | Текущий контракт                | configuration-storage: public password flags/keep/replace/clear/revision; server-lifecycle/worlds-backups: confirmed, stopped, backup-before-destruction; BACKEND: request examples                                              |
+| HTTP_API: Файловый обмен                      | Текущий контракт                | http-api: binary/JSON/one-time download, X-Request-ID, 2MiB/256MiB/8 staging/5min/2GiB/120s-vs-15s, per-session/stream checks/marked cleanup; worlds-backups: archive semantics; TESTING: slow-WAN gap                           |
+| HTTP_API: Snapshot/SSE                        | Текущий контракт                | http-api/browser-client: snapshot before cursor, logs watermark, Last-Event-ID, 15s heartbeat, 256frames/1MiB, 16 streams, session recheck/backpressure/logout/drain                                                             |
+| HTTP_API: Явный удалённый доступ              | Контракт / инструкция / приёмка | http-api: origin/allowRemote/HTTPS/no Forwarded bypass; BACKEND: exact Host/no SSE buffer/TLS/firewall/log guidance; TESTING: proxy/WAN не приняты                                                                               |
+| WINDOWS_SECRETS: API/границы/источники        | Контракт / источник / приёмка   | configuration-storage: DPAPI CurrentUser/без своего ключа; RESEARCH: оба Microsoft URL/2026-12-27/профиль; TESTING: другая учётка/service/profile/clean Windows не испытаны                                                      |
+| WINDOWS_SECRETS: Реализация/ресурсы           | Контракт / справка              | configuration-storage: provider id/optional entropy/helper stdin/no argv/env/temp/plaintext/bounded IO/timeout/availability-vs-decrypt; BACKEND: resource/helper diagnostics; TESTING: resource bytes/cyrillic fixture           |
+| WINDOWS_SECRETS: Формат/совместимость         | Текущий контракт                | configuration-storage: envelope/passwordRequired/serialized empty password/SECRET_LOCKED, legacy safeStorage не decrypt DPAPI, migration требует новый пароль                                                                    |
+| WINDOWS_SECRETS: Будущий Linux                | Будущее                         | openspec/README: отдельный provider, key извне protected file/secret, не рядом с ciphertext, не plaintext в settings, ещё не реализован                                                                                          |
+| KNOWN_LIMITATIONS: Save/graceful/force-stop   | Ограничение / приёмка           | server-lifecycle: подтверждение/identity/GRACEFUL_UNCONFIRMED/no guaranteed save; PORTABLE_WINDOWS/WEB_UI: Force World Save warning; RESEARCH: Ctrl events/спорное autosave; TESTING: real stop не испытывался                   |
+| KNOWN_LIMITATIONS: Пауза                      | Ограничение / источник          | network-integration/RESEARCH: приложение не управляет паузой, отсутствие настройки в изученных источниках, community timers не гарантия                                                                                          |
+| KNOWN_LIMITATIONS: Консоль/безопасность       | Текущий контракт / приёмка      | server-lifecycle/backend-runtime/http-api: shell:false/identity/typed inputs/redaction, hidden launch без newconsole; RESEARCH/TESTING: реальные окно/игровые логи ещё не проверены                                              |
+| KNOWN_LIMITATIONS: Приёмка Windows            | Свидетельство / будущее         | windows-portable/TESTING: no Electron/bundled Node/fixtures vs clean Windows; openspec/README: proxy/Linux/service/updater/signing/format/chunk долги                                                                            |
+
+Исторические абсолютные имена ZIP и числовые результаты остаются в TESTING; в основных
+specs перечисляются сценарии и ссылки на реализацию/тесты, а не новые обещания прохождения.
+
+Проверка группы 2: backend-runtime/http-api/administrator-auth созданы и каждый прошёл
+strict validation. Владельцы контрактов разделены согласно решению 2; перенесены маршруты,
+лимиты HTTP/operations/SSE/transfers и условия auth, runtime/guard/drain. Все строки
+аудита этой группы сверены с исходниками; сценарии credentials не подменены игровым паролем.
+
+Проверка группы 3: server-installation/server-lifecycle/configuration-storage/worlds-backups
+прошли strict validation. Источники и код сверены для exact path exemptions/legacy paths,
+retry marker, Query/identity/backoff, DPAPI/migration, CRC/duplicates/encryption и staging swap.
+HTTP владеет только транспортными лимитами; семантика данных описана в двух data specs.
+Новый формат или изменение src не потребовались. Полнота retention/ZIP coverage не объявлена доказанной.
+
+Проверка группы 4.1: browser-client прошёл strict validation. Перенесены snapshot/SSE
+resynchronization, запрет replay мутаций, защита грязных форм между вкладками и при повторном
+входе, подтверждения и импорт содержимого вместо клиентского пути; закрытие вкладки не
+объявлено гарантией сохранения черновика. Сверены ссылки на renderer client/hooks/store и
+Browser E2E/client tests; реализации не менялись.
+
+Проверка группы 4.2: windows-portable прошёл strict validation. Описаны состав portable,
+bundled Node, приватный handshake/health instance, single-instance, tray/autostart,
+разделение пользовательских данных, DPAPI и отдельные upgrade/rollback копии. Сверены
+launcher/build scripts и launcher-channel/backend-entry/portable smoke tests; smoke не
+объявлен приёмкой чистой Windows или tray/autostart.
+
+Проверка группы 4.3: network-integration прошёл strict validation. Сверены UDP проверки,
+Query/A2S_PLAYER оговорки и UPnP ownership/TTL 120 s/renewal 60 s с исходниками,
+симуляционными upnp tests и датированным RESEARCH. Нет заявления о проверенной WAN,
+Firewall, CG-NAT или NAT-PMP поддержке.
+
+Проверка группы 4: `openspec list --specs --json` перечисляет все десять областей,
+`openspec validate --specs --strict` завершился 10/10, локальные файловые Markdown-ссылки
+specs разрешаются. Проверены назначенные аудитом текущие контракты, источники и ссылки на
+испытания; будущая очередь решений в specs не смешана с baseline поведением.
+
+Проверка 5.1: `openspec/README.md` ведёт к десяти specs и сохраняет открытые пункты
+CONTEXT/ROADMAP/WEB_MIGRATION_PLAN: этап 7/8 и credentials/admin-admin расхождение,
+условия и перечень Linux/Wine/Docker, технический долг, внеобъёмные направления и
+ограничения отдельных согласий. Очередь явно не является текущей спецификацией.
+
+Проверка 5.2: существующие датированные результаты в `docs/TESTING.md` сохранены как
+исторические, вместе с командами, mock-границами, checked ZIP, format:check debt и
+открытой матрицей ручной/реальной приёмки. Этапы 7/8 не закрыты; новую проверку этот
+перенос документации не заявляет. Навигация на roadmap заменена ссылкой на OpenSpec index.
+
+Проверка 5.3: Microsoft ProtectedData/DataProtectionScope URL и дата чтения 2026-12-27
+перенесены в RESEARCH с разделением документированного API и фактически не испытанной
+совместимости учёток/службы/профиля/чистой Windows. Первичные игровые, сторонние и
+Microsoft источники, а также оговорки KNOWN_LIMITATIONS сохранены без расширения выводов.
+
+Проверка 5.4: локальные файлы и heading anchors всех десяти specs и OpenSpec index
+разрешаются. Историческая автоматическая проверка отделена от незакрытых Windows/игровых/
+proxy сценариев; условия отдельного согласия на depot, игру, saves, ОС/сеть и публикацию
+сохранены в очереди/TESTING/AGENTS, действий за их пределами не выполнялось.
+
+Проверка 6.1: BACKEND сокращён до запуска, локальной конфигурации/миграции, краткой карты
+слоёв, HTTP/proxy примеров и DPAPI диагностики. Скрипты/параметры сверены с package.json и
+backend configuration schema; нормативные маршруты и лимиты не копируются, локальные ссылки
+ведут на сохраняемые packaged guides.
+
+Проверка 6.2: WEB_UI, PORTABLE_WINDOWS и PORTABLE_UPGRADE сокращены до пользовательских
+шагов запуска/установки/обновления/rollback. Предупреждения Force World Save, независимые
+backup, DPAPI и не принятая clean-Windows сохранены; ссылки HTTP_API удалены. Все локальные
+ссылки ведут на сохраняемые packaged guides; нет обещания admin/admin, arbitrary folder picker
+или save-and-exit.
+
+Проверка 6.3: README ведёт на OpenSpec index и сохраняемые guides/TESTING; CODE_STYLE
+указывает на `openspec/specs/`, `openspec/changes/` и TESTING вместо удаляемых CONTEXT/ROADMAP.
+AGENTS не требовал изменений: все его текущие security/safety ограничения остаются актуальны.
+
+Проверка 6.4: `scripts/build-portable.ps1` копирует BACKEND, WEB_UI, PORTABLE_WINDOWS,
+PORTABLE_UPGRADE, RESEARCH, TESTING и CODE_STYLE; все исходники существуют, сгенерированный
+ZIP README ведёт на `docs/PORTABLE_WINDOWS.md`. Другие части скрипта и состав приложения не менялись.
+
+Проверка 6.5: аудит назначений разделов переноса сверен с созданными specs, TESTING, RESEARCH,
+index и сокращёнными guides; изменённые Markdown прошли targeted Prettier. Все локальные
+ссылки packaged guides ведут только на поставляемые guides и их проверенные файлы/якоря;
+ссылок на будущие удалённые документы, OpenSpec, исходники или AGENTS в ZIP не осталось.
+
+Проверка 7.1: удалены только семь перечисленных исходников после аудита. Активные README,
+docs, scripts и AGENTS не ссылаются на их файлы; упоминания в change artifacts остаются
+исторической записью переноса, а не навигацией.
+
+Проверка 7.2: `openspec validate --all --strict` — 11/11; Prettier check изменённых
+Markdown — успешно; локальные Markdown-файлы и heading anchors — 36 файлов, без ошибок;
+`git diff --check` — успешно (Git сообщил только ожидаемую LF→CRLF нормализацию). В diff
+нет `src/**`, `windows/**`, зависимостей или пользовательских данных; `skip_specs` принят
+валидатором, каталог delta-specs у change отсутствует.
+
+Проверка 7.3: на Windows x64 / Node v24.21.0 / pnpm 12.30.1, HEAD `fbbdbbf` typecheck,
+lint (0/0), test (228/228), build и test:web (7/7) успешны. Vite сообщил chunk 700.68 kB.
+Global format:check вернул 1 и перечислил 204 файла; затронутые Markdown прошли targeted
+Prettier, незатронутые файлы массово не форматировались. Фактические результаты записаны
+отдельным разделом TESTING, исторические отчёты не заменены.
+
+Проверка 7.4: `pnpm dist:portable` собрал `dist/GATE-0.1.0-windows-x64-5db5d7c020ac417aa5ff191b751fb4a9.zip`; `pnpm test:portable -Archive <этот ZIP>` прошёл два smoke. Распакованная временная фикстура содержит README и все семь guides, их локальные Markdown links/anchors разрешаются; openspec/.agents отсутствуют. Игра, depot, реестр и сетевые настройки не затрагивались. ZIP собран до итогового раздела TESTING.
+
+Проверка 7.5: итоговый раздел TESTING содержит окружение, ревизию, команды/exit outcomes,
+portable ZIP, ограничения фикстур и явную отметку о сборке ZIP до финальной записи отчёта.
+После записи targeted Prettier, `openspec validate --all --strict` (11/11), ссылки/якоря
+36 Markdown files и `git diff --check` успешны. Windows/manual/release readiness не заявлена.

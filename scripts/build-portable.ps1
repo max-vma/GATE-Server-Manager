@@ -36,7 +36,7 @@ try {
     '# GATE portable for Windows', '', 'Start here: [Windows guide](docs/PORTABLE_WINDOWS.md).' |
         Set-Content (Join-Path $package 'README.md') -Encoding UTF8
     New-Item (Join-Path $package 'docs') -ItemType Directory | Out-Null
-    foreach ($guide in @('PORTABLE_UPGRADE.md', 'BACKEND.md', 'WEB_UI.md', 'HTTP_API.md', 'WINDOWS_SECRETS.md', 'PORTABLE_WINDOWS.md', 'TESTING.md')) {
+    foreach ($guide in @('BACKEND.md', 'WEB_UI.md', 'PORTABLE_WINDOWS.md', 'PORTABLE_UPGRADE.md', 'RESEARCH.md', 'TESTING.md', 'CODE_STYLE.md')) {
         Copy-Item (Join-Path $root "docs/$guide") (Join-Path $package "docs/$guide")
     }
     $sources = Get-ChildItem (Join-Path $root 'windows/*.cs') | ForEach-Object { $_.FullName }
