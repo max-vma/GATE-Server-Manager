@@ -6,11 +6,9 @@
 
 ## Запуск из исходников
 
-Нужны Windows x64, Node.js 24+, pnpm и установленные зависимости проекта:
+Нужны Windows x64, Node.js 24+, pnpm и собранный проект (быстрый старт — в README репозитория):
 
 ```powershell
-pnpm install --frozen-lockfile
-pnpm build
 node out/backend/index.js --config "D:\GATE\backend.json"
 ```
 
@@ -147,4 +145,4 @@ graceful shutdown. Они могут обойти drain; аварийное ос
 включает production node_modules и Windows x64 Node в ZIP вместе с native launcher,
 без Electron. Инструкция: [PORTABLE_WINDOWS.md](PORTABLE_WINDOWS.md).
 Чистая Windows, реальный игровой процесс и Steam depot ещё требуют отдельной приёмки.
-Результаты испытаний: [этап 2](WEB_MIGRATION_STAGE_2.md), [этап 3](WEB_MIGRATION_STAGE_3.md).
+Матрица проверок и ручная приёмка: [TESTING.md](TESTING.md).

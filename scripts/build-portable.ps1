@@ -33,9 +33,10 @@ try {
     $licenseUrl = "https://raw.githubusercontent.com/nodejs/node/$($nodeInfo.version)/LICENSE"
     Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri $licenseUrl -OutFile (Join-Path $package 'runtime/LICENSE.txt')
     '{"private":true,"type":"module"}' | Set-Content (Join-Path $package 'package.json') -Encoding ASCII
-    Copy-Item (Join-Path $root 'docs/PORTABLE_WINDOWS.md') (Join-Path $package 'README.md')
+    '# GATE portable for Windows', '', 'Start here: [Windows guide](docs/PORTABLE_WINDOWS.md).' |
+        Set-Content (Join-Path $package 'README.md') -Encoding UTF8
     New-Item (Join-Path $package 'docs') -ItemType Directory | Out-Null
-    foreach ($guide in @('PORTABLE_UPGRADE.md', 'BACKEND.md', 'WEB_UI.md', 'HTTP_API.md', 'WINDOWS_SECRETS.md', 'PORTABLE_WINDOWS.md')) {
+    foreach ($guide in @('PORTABLE_UPGRADE.md', 'BACKEND.md', 'WEB_UI.md', 'HTTP_API.md', 'WINDOWS_SECRETS.md', 'PORTABLE_WINDOWS.md', 'TESTING.md')) {
         Copy-Item (Join-Path $root "docs/$guide") (Join-Path $package "docs/$guide")
     }
     $sources = Get-ChildItem (Join-Path $root 'windows/*.cs') | ForEach-Object { $_.FullName }

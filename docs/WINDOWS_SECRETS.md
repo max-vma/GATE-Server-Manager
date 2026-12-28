@@ -33,8 +33,7 @@ System.Security.dll Windows PowerShell/.NET Framework с `DataProtectionScope.Cu
 `secret-storage.ps1` и `process.ps1` копируются `pnpm build:backend` в
 `out/backend/resources/`. Tests сравнивают bytes ресурсов и запускают built Node entry
 с этими копиями; DPAPI отдельно проверяется из ресурса в каталоге с пробелами/кириллицей.
-Существующее Electron extraResources также включает resources, но полный portable/installer
-в этом этапе не собирался и не выдаётся за проверенный релиз.
+Portable включает эти ресурсы; native/built-entry проверки не заменяют приёмку на чистой Windows.
 
 ## Формат и совместимость
 
@@ -43,8 +42,8 @@ config.password в сериализованном документе может 
 находится в памяти сервиса. Несовпадение provider, ошибка decrypt или пустой результат
 оставляют SECRET_LOCKED; недоступный секрет не заменяется пустым паролем.
 
-Electron host временно сохраняет provider `electron-safe-storage` для чтения собственных
-legacy-данных. Новая реализация не пытается расшифровать этот blob как DPAPI.
+Provider `electron-safe-storage` распознаётся как маркер legacy-данных;
+Electron host удалён. Backend не пытается расшифровать этот blob как DPAPI.
 Миграция копированием удаляет старый секрет и требует повторного ввода независимо от
 старых признаков его наличия. Это сознательный безопасный путь совместимости первой версии.
 

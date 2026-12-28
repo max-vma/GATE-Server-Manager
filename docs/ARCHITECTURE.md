@@ -113,4 +113,4 @@ backend/web. Native/portable smoke использует временные ка�
 
 Чистая Windows, ручной tray/autostart, реальный HTTPS proxy и игровой процесс требуют
 отдельной приёмки. Linux/Wine/Docker — следующий отдельный этап, не реализован.
-Текущая матрица: [WEB_MIGRATION_STAGE_7.md](WEB_MIGRATION_STAGE_7.md).
+Матрица проверок и ручная приёмка: [TESTING.md](TESTING.md).
