@@ -99,7 +99,7 @@ async function finish(response: Awaited<ReturnType<typeof command>>) {
 describe('authenticated HTTP transport over real application commands', () => {
   it('keeps backend health separate from game readiness and enforces Host, Origin and authentication', async () => {
     const health = await http.server.inject({ url: '/health', headers: { host: '127.0.0.1:3210' } })
-    expect(health.json()).toEqual({ service: 'gate-backend', ready: true })
+    expect(health.json()).toEqual({ service: 'gate-backend', ready: true, instance: http.instance })
     expect(core.server.state.ready).toBe(false)
     for (const url of [
       '/api/snapshot',

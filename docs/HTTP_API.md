@@ -61,8 +61,9 @@ Fetch Metadata отклоняются, CORS не включён. У cookie не�
 в `src/shared/web-contracts.ts`. HTTP — строгий allowlist: внутренние команды, desktop
 диалоги, произвольные пути, команды ОС и старые password-bearing getters не доступны.
 
-- `GET /health` → `{ service: "gate-backend", ready: true }`, без сессии, с проверкой Host.
-  Это готовность **backend**, не Query-готовность игры.
+- `GET /health` → `{ service: "gate-backend", ready: true, instance: "<UUID>" }`, без сессии,
+  с проверкой Host. Это готовность **backend**, не Query-готовность игры. Launcher сверяет
+  instance с приватным handshake; сам публичный health не аутентифицирует канал управления.
 - `GET /api/read/:command` → `Result<T>` для read-команд реестра.
 - `POST /api/commands/:command` с `{ requestId: "<UUID>", input?: ... }` → HTTP 202,
   `{ instance, operation }`. Для команд без аргумента поле input опускается.

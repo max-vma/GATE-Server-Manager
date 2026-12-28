@@ -3,12 +3,17 @@ import type { HttpConfiguration } from './configuration'
 import type { EventStream } from './http/events'
 import { createHttpServer } from './http/server'
 
+export interface BackendRuntime extends ApplicationRuntime {
+  origin: string
+  instance: string
+}
+
 export async function attachHttp(
   runtime: ApplicationRuntime,
   config: HttpConfiguration,
   events: EventStream,
   webDirectory: string,
-): Promise<ApplicationRuntime> {
+): Promise<BackendRuntime> {
   try {
     const http = await createHttpServer(runtime.application, config, events, webDirectory)
 
@@ -22,6 +27,8 @@ export async function attachHttp(
     let shutdown: Promise<void> | undefined
 
     return {
+      origin: http.origin,
+      instance: http.instance,
       application: runtime.application,
       shutdown: () => {
         shutdown ??= Promise.allSettled([http.close(), runtime.application.shutdown()]).then(

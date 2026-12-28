@@ -4,19 +4,19 @@ import { WindowsSecretStorage } from '../adapters/windows/secret-storage'
 import { LogService } from '../main/logging'
 import { RotatingFileSink } from '../main/logging/file-sink'
 import { WindowsProcessDriver } from '../main/process-driver'
-import { type ApplicationRuntime, startApplication } from '../main/runtime'
+import { startApplication } from '../main/runtime'
 import { invariant } from '../main/utils/errors'
 import type { BackendConfiguration } from './configuration'
 import { headlessActions } from './headless-actions'
 import { EventStream } from './http/events'
-import { attachHttp } from './http-runtime'
+import { attachHttp, type BackendRuntime } from './http-runtime'
 import { initializeBackendSettings } from './initialize-settings'
 
 export async function startBackend(
   config: BackendConfiguration,
   resources: string,
   version: string,
-): Promise<ApplicationRuntime> {
+): Promise<BackendRuntime> {
   invariant(
     process.platform === 'win32',
     'PLATFORM_UNSUPPORTED',

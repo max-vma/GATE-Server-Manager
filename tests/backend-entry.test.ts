@@ -72,7 +72,7 @@ describe.skipIf(process.platform !== 'win32')(
       const child = spawn(process.execPath, [path.join(buildDirectory, 'index.js'), ...args], {
         shell: false,
         windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+        stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
       })
       children.add(child)
       let text = ''
@@ -82,7 +82,8 @@ describe.skipIf(process.platform !== 'win32')(
       })
       const append = (data: Buffer): void => {
         text += data.toString()
-        if (text.includes('GATE backend initialized;')) initialized!()
+        if (text.includes('GATE backend initialized;') || text.includes('"type":"ready"'))
+          initialized!()
       }
       child.stdout!.on('data', append)
       child.stderr!.on('data', append)
@@ -120,6 +121,32 @@ describe.skipIf(process.platform !== 'win32')(
       const file = await fs.readFile(path.join(dataDirectory, 'logs', 'main.log'), 'utf8')
       expect(file).toContain('Node backend initialized')
       expect(file).not.toContain('electron')
+    })
+
+    it('authenticates the native handshake, matches HTTP health and drains when the parent channel closes', async () => {
+      const first = launch(['--launcher', '--config', config])
+      const token = 'c'.repeat(64)
+      first.child.stdin!.write(`${JSON.stringify({ type: 'initialize', token })}\n`)
+      await waitReady(first)
+      const message = JSON.parse(first.output().trim()) as {
+        type: string
+        token: string
+        instance: string
+        origin: string
+        dataDirectory: string
+      }
+      expect(message).toMatchObject({ type: 'ready', token, dataDirectory })
+      const health = await fetch(`${message.origin}/health`)
+      expect(await health.json()).toEqual({
+        service: 'gate-backend',
+        ready: true,
+        instance: message.instance,
+      })
+      first.child.stdin!.end()
+      expect(await first.exit).toBe(0)
+      const log = await fs.readFile(path.join(dataDirectory, 'logs/main.log'), 'utf8')
+      expect(log).not.toContain(token)
+      expect(log).not.toContain('"token"')
     })
 
     it('recovers the ownership guard after a forced manager crash without stale lock deletion', async () => {

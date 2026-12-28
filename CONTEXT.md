@@ -1,5 +1,50 @@
 # Контекст проекта
 
+## 2026-12-28 — веб-миграция, этап 6
+
+Реализация Windows portable/tray завершена. Отчёт:
+[docs/WEB_MIGRATION_STAGE_6.md](docs/WEB_MIGRATION_STAGE_6.md), инструкция:
+[docs/PORTABLE_WINDOWS.md](docs/PORTABLE_WINDOWS.md). Работа остановлена на границе этапа 6.
+Полное удаление Electron уже предусмотрено этапом 7; он не начат.
+
+`windows/*.cs` — native .NET Framework Windows Forms x64 WinExe. Сборка через штатный csc,
+не требует установки SDK у пользователя. Launcher запускает bundled runtime/node.exe без
+консоли, shell не участвует в запуске backend. Mutex/event с current-user ACL привязаны
+к SID/сессии/portable-пути; повторный запуск сигнализирует открыть существующую панель.
+Трей: панель, состояние backend, logs, явный HKCU Run autostart и подтверждённый выход.
+Игра при старте launcher не запускается и при выходе не сохраняется/не завершается.
+При drain трей ждёт, без force-kill; после crash автоматического restart нет.
+
+Backend `--launcher --config <absolute JSON>` включает только приватный stdin/stdout
+JSON-протокол: initialize с 256-bit random token, ready с origin/instance/dataDirectory,
+shutdown с тем же token. Секрет не передаётся в argv/environment/URL/логах. EOF/ошибка pipe
+запрашивает drain; вывод диагностики после потери pipe не должен аварийно прерывать cleanup.
+Public /health теперь содержит instance; native сверяет его с приватным ready, допускает
+только loopback HTTP и отключает proxy/redirects. Сам health не аутентифицирует управление.
+Remote HTTPS backend остаётся доступен через standalone Node, без tray.
+
+`pnpm dist:portable` собирает legacy Electron для регрессии, но в ZIP попадают только
+native EXE, Node x64 с машины сборки, backend/web/resources и hoisted prod node_modules.
+Упаковка offline deps через pnpm deploy --legacy --node-linker hoisted; LICENSE Node
+получает из официального GitHub по точному тегу. build.json фиксирует Node version/SHA256.
+Архив содержит реальные файлы без junctions, .NET ZipFile не пропускает скрытые файлы.
+Существующий backend.json не перезаписывается; default создаётся с отдельным data рядом.
+Autostart только в native tray, не через браузер; запись другой установки не заменяется.
+
+Итоговые проверки: lint 0/0, typecheck/build, 204 теста в 29 файлах; Browser E2E 1/1,
+Electron E2E 2/2. `pnpm dist:portable` собрал
+dist/GATE-0.1.0-windows-x64-ebe53d8db03642798e61ca1a52abd3e9.zip.
+`pnpm test:portable -Archive <ZIP>` дважды запустил его из отдельной временной папки
+с кириллицей/пробелами без системного Node в PATH и проверил штатное завершение.
+Один concurrent прогон во время упаковки превысил 20 s старого recovery-теста; полный
+повтор без упаковки прошёл 204/204. Assertions/timeouts не ослаблялись.
+Format-долг — прежние 58 файлов, UI chunks около 700 kB. Deprecated prod deps pnpm — 4.
+
+Чистая Windows, ручной UI трея/default browser/logs, crash при работающем трее и реальный
+вход пользователя с autostart не проверены: остаются ручной приёмкой этапа 7.
+Автотесты не включали autostart, не меняли OS/network settings, не запускали реальную игру,
+SteamCMD/depot и не трогали настоящие saves. Публикации релиза/коммита не выполнялось.
+
 ## 2026-12-28 — веб-миграция, этап 5
 
 Этап 5 завершён. Отчёт: [docs/WEB_MIGRATION_STAGE_5.md](docs/WEB_MIGRATION_STAGE_5.md).

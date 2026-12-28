@@ -59,7 +59,7 @@ export async function createHttpServer(
     throw error
   }
 
-  server.get('/health', () => ({ service: 'gate-backend', ready: true }))
+  server.get('/health', () => ({ service: 'gate-backend', ready: true, instance: auth.instance }))
   registerEvents(server, auth, events)
 
   return {

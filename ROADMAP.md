@@ -8,7 +8,7 @@
 - [x] Этап 3: хранилище и миграция данных.
 - [x] Этап 4: HTTP/SSE и административный доступ.
 - [x] Этап 5: React в браузере.
-- [ ] Этап 6: Windows portable/tray.
+- [x] Этап 6: Windows portable/tray (реализация; чистая Windows — приёмка этапа 7).
 - [ ] Этап 7: Windows-приёмка и удаление Electron.
 - [ ] Этап 8: Linux/Wine/Docker после Windows-приёмки.
 
@@ -70,3 +70,16 @@ format:check сохраняет исходный долг в 74 файлах; re
 Browser E2E 1/1 и Electron E2E 2/2 прошли. Остался format-долг в 58 исходных файлах;
 главные UI-чанки — около 700 kB. Реальная игра и portable не проверены.
 Работа остановлена на границе этапа 5; этап 6 (Windows portable/tray) не начат.
+
+Этап 6 реализован: native Windows/.NET tray-launcher без Electron, bundled Node x64,
+portable ZIP, приватный stdin/stdout shutdown и health с проверкой instance.
+Повторный запуск сигнализирует текущему launcher; чужой сервис на порту не открывается.
+Добавлены меню трея и явный HKCU autostart; тесты настройки ОС не меняют.
+Отчёт: [docs/WEB_MIGRATION_STAGE_6.md](docs/WEB_MIGRATION_STAGE_6.md),
+инструкция: [docs/PORTABLE_WINDOWS.md](docs/PORTABLE_WINDOWS.md).
+204 теста в 29 файлах, lint (0 ошибок/предупреждений), typecheck/build и portable ZIP
+прошли; распакованный ZIP дважды прошёл smoke без системного Node в PATH.
+Browser E2E 1/1, Electron E2E 2/2. Сохраняются 58 исходных format-долгов и UI-чанки около 700 kB.
+Чистая Windows, ручные клики трея/фактический вход с autostart ещё не проверены.
+Полное удаление Electron из зависимостей, preload/IPC и сборки **предусмотрено этапом 7**.
+Работа остановлена на границе этапа 6; этап 7 не начат. Игра/depot/saves и настройки ОС не трогались.

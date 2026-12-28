@@ -22,11 +22,13 @@
     "test": "vitest run",
     "test:electron": "playwright test",
     "test:web": "playwright test --config playwright.web.config.ts",
+    "test:portable": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-portable.ps1",
     "build": "pnpm typecheck && electron-vite build && pnpm build:backend && pnpm build:web",
     "build:web": "vite build --config vite.web.config.ts",
     "build:backend": "vite build --config vite.backend.config.ts",
     "backend": "node out/backend/index.js",
     "dist:win": "pnpm build && electron-builder --win nsis --x64",
+    "dist:portable": "pnpm build && powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-portable.ps1",
     "preview": "electron-vite preview"
   },
   "dependencies": {
