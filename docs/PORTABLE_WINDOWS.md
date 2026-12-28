@@ -2,7 +2,7 @@
 
 Windows x64, .NET Framework 4.8 (входит в актуальные Windows 10/11) и Windows PowerShell 5.1.
 Node.js включён в архив; устанавливать Node.js, pnpm, Electron или SDK пользователю не нужно.
-Это проверочная сборка этапа 6, не опубликованный релиз.
+Это проверочная Windows-сборка без Electron, не опубликованный релиз.
 
 ## Запуск
 
@@ -49,6 +49,7 @@ DPAPI привязан к Windows-пользователю: перенос па�
 конфигурации с явным указанием прежнего dataDirectory. Не перезаписывайте активную установку
 и не запускайте два менеджера для одной игры. Прежде сохраните резервную копию данных.
 Миграция Electron — только копированием через migrateFrom, см. docs/BACKEND.md исходников.
+Пошаговые обновление и откат: [docs/PORTABLE_UPGRADE.md](docs/PORTABLE_UPGRADE.md).
 
 Tray пока поддерживает только loopback HTTP origin. Удалённый HTTPS/reverse proxy запускайте
 через Node entry point, без tray. Windows service, автоматические обновления, подпись кода,
@@ -56,8 +57,8 @@ Linux и установка игры в поставку не входят. Smar
 
 ## Сборка разработчиком
 
-`pnpm dist:portable` собирает backend/UI и legacy Electron для регрессионных проверок,
-но в ZIP попадают **только** launcher, Node, backend/UI, ресурсы и production-зависимости.
+`pnpm dist:portable` собирает только backend/UI и native launcher.
+В ZIP попадают launcher, Node, backend/UI, ресурсы, инструкции и production-зависимости.
 Нужны установленный Windows x64 Node 24+, pnpm, .NET Framework compiler и pnpm offline cache.
 Можно выполнить `scripts/build-portable.ps1 -NodePath <путь к node.exe>` после `pnpm build`.
 Node копируется с машины сборки (версия и SHA-256 в build.json), не скачивается скриптом;

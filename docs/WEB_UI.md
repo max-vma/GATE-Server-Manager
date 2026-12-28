@@ -1,7 +1,8 @@
 # Интерфейс в браузере
 
-Этап 5: тот же React-интерфейс работает без preload и Electron. Это версия для разработки,
-не portable-релиз. Нужны Windows x64, Node.js 24+, pnpm и зависимости проекта.
+React-интерфейс работает без preload и Electron. Для запуска из исходников
+нужны Windows x64, Node.js 24+, pnpm и зависимости проекта.
+Поставка со встроенным Node: [portable/tray](PORTABLE_WINDOWS.md).
 
 ## Запуск
 
@@ -16,7 +17,8 @@ node out/backend/index.js --config "D:\GATE\backend.json"
 его с того же origin, что API. Страницы используют hash-маршруты, например
 `http://127.0.0.1:3210/#/configuration`. Отдельные сборки: `pnpm build:backend`, `pnpm build:web`.
 Если `out/web` отсутствует, backend остаётся API-only; выполните сборку UI и перезапустите его.
-`pnpm dev` пока запускает прежний Electron host, не браузерный dev server.
+`pnpm dev --config "D:\GATE\backend.json"` собирает backend/UI и запускает Node.
+Это не отдельный Vite dev server: UI и API всегда используют один origin, hot reload нет.
 
 Первый экран предлагает настроить администратора. На машине backend прочитайте
 `dataDirectory/admin-setup-token`, введите токен и новый пароль администратора в форму.
@@ -111,7 +113,6 @@ node out/backend/index.js --config "D:\GATE\backend.json"
 ```powershell
 pnpm exec playwright install chromium
 pnpm test:web
-pnpm test:electron
 ```
 
 Browser E2E использует built Node backend и синтетическую установку во временной папке;
@@ -119,4 +120,4 @@ Browser E2E использует built Node backend и синтетическу�
 конфигурации/DPAPI-пароля, отсутствие секрета в snapshot, защита черновика, INI upload,
 скачивание журнала и повторный вход с сохранением полей. Это не запуск настоящей игры.
 Реальные saves, depot, переносимость на чистую Windows и удалённый HTTPS-деплой не проверялись.
-Portable/tray и включённый в поставку Node — этап 6; удаление Electron и полная приёмка — этап 7.
+Electron удалён; текущая матрица приёмки и ручные ограничения: [этап 7](WEB_MIGRATION_STAGE_7.md).

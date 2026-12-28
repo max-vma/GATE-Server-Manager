@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
 
-import { isWeb } from '../client'
 import { confirmAction } from '../client/dialogs'
 import { http } from '../client/transport'
 import { Button } from '../components/ui/button'
@@ -10,10 +9,6 @@ import { perform } from '../stores/app'
 export function PasswordStatus({ disabled }: { disabled: boolean }): React.JSX.Element | null {
   const snapshot = useSnapshot()
   const { t } = useTranslation()
-
-  if (!isWeb()) {
-    return null
-  }
 
   return (
     <div className="field">

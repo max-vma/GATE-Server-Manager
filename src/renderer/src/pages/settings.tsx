@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import type { Settings } from '../../../shared/schemas'
 import { settingsSchema } from '../../../shared/schemas'
 import type { AppInfo } from '../../../shared/types'
-import { api, isWeb } from '../client'
+import { api } from '../client'
 import { saveSettings } from '../client/browser-api'
 import { BackendPaths } from '../components/backend-paths'
 import { Notice, PageTitle, Panel } from '../components/common'
@@ -221,9 +221,7 @@ export function SettingsPage(): React.JSX.Element {
     setSaving(true)
 
     try {
-      await unwrap(
-        isWeb() ? saveSettings(parsed.data, editing?.revision) : api.settings.save(parsed.data),
-      )
+      await unwrap(saveSettings(parsed.data, editing?.revision))
       setEditing(null)
       await i18n.changeLanguage(draft.language)
       await useAppStore.getState().load()

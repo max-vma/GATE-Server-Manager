@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '../components/ui/button'
 import { stopEvents } from './event-stream'
-import { isWeb } from './index'
 import { LoginFields } from './login-fields'
 import { refreshResources, useConnection } from './state'
 import { http } from './transport'
@@ -11,14 +10,30 @@ import { useLogin } from './use-login'
 
 export function WebGate({ children }: { children: ReactNode }): React.JSX.Element {
   const { authenticated } = useConnection()
-  const [started, setStarted] = useState(!isWeb())
+  const [started, setStarted] = useState(false)
 
   useEffect(() => {
-    if (isWeb()) {
-      void http.authenticate().catch(() => {})
+    void http.authenticate().catch(() => {})
+
+    const offline = (): void => {
+      stopEvents()
+      useConnection.setState({ status: 'disconnected' })
     }
 
-    return () => stopEvents()
+    const online = (): void => {
+      if (useConnection.getState().authenticated) {
+        refreshResources()
+      }
+    }
+
+    window.addEventListener('offline', offline)
+    window.addEventListener('online', online)
+
+    return () => {
+      stopEvents()
+      window.removeEventListener('offline', offline)
+      window.removeEventListener('online', online)
+    }
   }, [])
 
   if (authenticated && !started) {
@@ -27,9 +42,9 @@ export function WebGate({ children }: { children: ReactNode }): React.JSX.Elemen
 
   return (
     <>
-      <div hidden={isWeb() && !authenticated}>{started ? children : null}</div>
-      {isWeb() && !authenticated ? <LoginForm /> : null}
-      {isWeb() && authenticated ? <ConnectionBar /> : null}
+      <div hidden={!authenticated}>{started ? children : null}</div>
+      {!authenticated ? <LoginForm /> : null}
+      {authenticated ? <ConnectionBar /> : null}
     </>
   )
 }

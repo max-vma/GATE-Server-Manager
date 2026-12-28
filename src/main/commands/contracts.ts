@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { inputs, type Outputs } from '../../shared/contracts'
 import { webInputs, type WebOnlyOutputs } from '../../shared/web-contracts'
 
-// Internal commands are not exposed through preload or IPC.
+// Internal commands are not exposed through the HTTP allowlist.
 export const commandInputs = {
   ...inputs,
   ...webInputs,

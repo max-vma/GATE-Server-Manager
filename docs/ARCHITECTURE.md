@@ -1,289 +1,112 @@
-# ARCHITECTURE.md — Целевое устройство архитектуры
+# Архитектура GATE Server Manager
 
-Фактическое состояние после этапа 3 веб-миграции: сценарии выполняются через
-`Application.commands` и `src/main/commands/`; старые `services/*`, `games/*`
-и неиспользуемые `app/use-cases/*` удалены. Application и LogService не зависят от Electron.
-ApplicationDependencies задаёт каталоги, версию, драйвер, секреты, логгер и интеграции host.
-Electron bootstrap и `src/backend/index.ts` используют общий runtime с guard каталога
-данных и асинхронным завершением. Desktop-порты реализуются отдельно в ipc/bootstrap.
-Настройки v2 разделяют backend/ui, секреты помечены provider id. Node использует
-`adapters/windows/secret-storage.ts` (DPAPI CurrentUser), миграция создаёт независимую
-проверенную копию настроек. HTTP/SSE пока не реализованы.
-Дерево и XState-модель ниже остаются целевым проектом, не заявлением о полной реализации.
-Подробности: [отчёт этапа 3](WEB_MIGRATION_STAGE_3.md).
+Фактическая Windows-архитектура после удаления Electron на этапе 7.
+Системными операциями владеет Node backend; браузер не владеет жизненным циклом игры.
 
-## Обзор слоёв
+## Слои
 
 ```text
-src/
-├── shared/                 # Чистый TS/Zod, выполняется во всех процессах
-│   ├── primitives/         # Result, коды ошибок, общие примитивы
-│   ├── server/             # config.ts, api.ts
-│   ├── settings/           # schema.ts, api.ts
-│   ├── installation/       # schema.ts, api.ts
-│   ├── configuration/      # schema.ts, api.ts (или sandbox/)
-│   ├── worlds/             # schema.ts, api.ts
-│   ├── backups/            # manifest.ts, api.ts
-│   ├── monitoring/         # schema.ts, api.ts
-│   ├── players/            # schema.ts, api.ts
-│   └── network/            # schema.ts, api.ts
-│
-├── main/                   # Node/Electron, только main-процесс
-│   ├── bootstrap/          # Electron lifecycle, окно, трей, протокол, CSP
-│   ├── app/
-│   │   └── use-cases/      # Сценарии, связывающие несколько доменов
-│   ├── abiotic/            # Факты об Abiotic Factor (пути, аргументы, INI, Query)
-│   ├── server/             # Машина состояний, процесс, публичный API
-│   ├── installation/
-│   ├── configuration/
-│   ├── worlds/
-│   ├── backups/
-│   ├── monitoring/
-│   ├── settings/
-│   ├── logging/
-│   ├── infra/              # filesystem, archives, ini, process-driver
-│   └── ipc/                # Регистрация команд/запросов/событий из реестра
-│
-├── preload/
-│   └── index.ts            # Тонкий мост: строит window.api из реестра IPC
-│
-└── renderer/src/
-    ├── app/                # Маршрутизатор, layout, провайдеры
-    ├── features/
-    │   ├── server/
-    │   ├── installation/
-    │   ├── configuration/
-    │   ├── worlds/
-    │   ├── backups/
-    │   ├── monitoring/
-    │   ├── players/
-    │   ├── network/
-    │   └── settings/
-    └── shared/             # UI-кит, форматирование, локализация, общие хуки
+src/shared/           # TS/Zod, контракты, типы, без Node и UI
+src/main/             # Историческое имя каталога независимого ядра
+  application.ts      # Композиция зависимостей
+  commands/           # Общий исполнитель, политика блокировки и сценарии
+  abiotic/            # Пути, аргументы, INI и Query Abiotic Factor
+  server/             # Идентичность процесса, recovery, readiness и restart
+  settings/           # Версии, ревизии, atomic commit и миграция
+  infra/              # Файлы, INI, безопасные архивы
+  backups/, worlds/, configuration/, monitoring/, logging/, network/
+src/adapters/windows/ # DPAPI и интеграции Node host
+src/backend/          # Entry point, HTTP, SSE, auth, файловый staging, shutdown
+src/renderer/         # Историческое имя каталога браузерного React UI
+  src/client/         # Типизированный HTTP facade, SSE, login и веб-диалоги
+windows/              # Native C#/.NET Framework launcher и Windows Forms tray
 ```
 
-## Правила зависимостей
+`main` и `renderer` не означают процессы Electron. Electron, preload, desktop IPC,
+electron-vite и electron-builder удалены. Переименование доменных каталогов не требуется.
 
-| Источник               | Может импортировать                          | Не может импортировать                                                   |
-| ---------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
-| `shared/*`             | Только `shared/*`, чистый TS/Zod             | `main`, `renderer`, `preload`, `electron`, `node:*`                      |
-| `main/*`               | `shared/*`, `main/*` (внутри), Node/Electron | `renderer`, `preload`, React                                             |
-| `preload/*`            | `shared/*`                                   | `main`, `renderer`, Node/Electron (кроме `contextBridge`, `ipcRenderer`) |
-| `renderer/*`           | `shared/*`, `renderer/*`                     | `main`, `preload`, `electron`, `node:*`                                  |
-| `main/infra/*`         | `shared/*`, Node                             | `main/*` бизнес-модули (кроме явных вызовов)                             |
-| `main/app/use-cases/*` | `main/*` доменные модули через их `index.ts` | Внутренности модулей                                                     |
+## Направление зависимостей
 
-**Публичная граница модуля** — только `index.ts`. Другие модули не импортируют внутренние файлы.
+- Shared не импортирует Node, React, backend, main или renderer.
+- Ядро main не импортирует backend, renderer или Electron. Зависимости host передаются явно.
+- Backend импортирует ядро, shared и платформенные адаптеры, но не UI.
+- Адаптеры не импортируют backend/UI. Ядро и адаптеры не зависят от React.
+- Браузер импортирует только UI/shared и обращается к явному HTTP allowlist через client.
+- ESLint контролирует эти границы. `window.api`, произвольных shell-команд и путей из UI нет.
 
-## Доменные модели и контракты
+Legacy internal contracts и `DesktopActions` остаются внутри ядра для совместимости
+сценариев и тестов. Node host отклоняет нативные диалоги/OS effects; HTTP их не публикует.
+Это не второй транспорт и не исполняемый desktop-host.
 
-### Принцип: Zod-схема = единственный источник истины
+## Команды и состояние
 
-- TypeScript-тип выводится: `export type ServerConfig = z.infer<typeof serverConfigSchema>`
-- Не пишем ручной `interface` рядом со схемой.
-- Значения по умолчанию — в `.default(...)` внутри схемы.
-- Константы (таймауты, лимиты) — в `constants.ts` модуля, только если используются в нескольких файлах модуля.
+`Application.commands` валидирует Zod-вход, проверяет shutdown, использует общий
+`OperationLock` и `ensureStopped`, нормализует ошибки и маскирует секреты. HTTP,
+автоперезапуск и плановые backup используют один исполнитель. Чтения и отмена
+SteamCMD доступны во время изменяющей операции; составные сценарии не берут lock повторно.
 
-### Структура домена в `shared/<domain>/`
+Только server владеет состоянием игрового процесса. Создание процесса не доказывает
+готовность: её подтверждает Steam Query. Recovery повторно проверяет PID, EXE и время
+создания, не наследует прежнюю readiness и не присваивает неизвестный внешний процесс.
+Установка имеет отдельный InstallProgress, а не статус процесса installing/updating.
+Force-stop проверяет идентичность и не объявляется безопасным save-and-exit.
 
-```
-shared/<domain>/
-  schema.ts       # Zod-схемы + выведенные типы + defaults
-  api.ts          # Операции (inputs/outputs), события домена
-  index.ts        # Реэкспорт публичного API
-```
+## HTTP и браузер
 
-### Реестр IPC (единый источник)
+Fastify раздаёт `out/web` и API с одного origin. Hash routes не требуют серверного роутинга.
+По умолчанию только `127.0.0.1:3210`; удалённый доступ требует явной настройки и HTTPS proxy.
+Проверяются Host/Origin/Fetch Metadata, session, CSRF и instance. CSP включён, CORS нет.
+Первичная настройка использует локальный admin-setup-token; сервер хранит scrypt hash,
+cookie — HttpOnly/SameSite=Strict (Secure при HTTPS). Секрет игры не выдаётся через HTTP.
 
-- Один файл/модуль описывает все операции, запросы, события по доменам.
-- Из него генерируются:
-  - Схемы входа/выхода для валидации.
-  - Типы `window.api` для preload.
-  - Регистрация обработчиков в main.
-- Никаких ручных списков каналов, `READS`, `STOPPED_OPERATIONS`.
+Mutation имеет requestId/operationId. При потере ответа клиент сверяет результат GET,
+не повторяет POST автоматически. Журнал операций ограничен памятью текущего runtime;
+после рестарта нужен новый вход и проверка фактического состояния.
 
-## Процесс сервера — XState-автомат
+SSE использует ограниченный replay, монотонный cursor, heartbeat, log watermark,
+дедупликацию и resync. Сессия проверяется также в потоке. React/Zustand сохраняют
+грязные формы при reconnect и повторном входе, но не при закрытии браузера.
+Веб-подтверждение передаёт явный confirmed; backend заново проверяет состояние.
 
-### Состояния
+Файловые uploads содержат байты, не пути клиента. Приватный staging, лимиты,
+общий lock, проверка остановки и безопасный ZIP extractor защищают импорт.
+Downloads одноразовые, ограничены TTL и сессией; временные данные очищаются при завершении,
+ошибке и штатном shutdown. После аварии удаляются только узнаваемые помеченные артефакты.
+Подробности и лимиты: [HTTP_API.md](HTTP_API.md), [WEB_UI.md](WEB_UI.md).
 
-```
-stopped ──start──▶ starting ──process_spawned──▶ starting (ready=false)
-                                                      │
-                                                      ▼ query_ready
-                                                running (ready=true)
-                                                      │
-                              ┌──────────────────────┴──────────────────────┐
-                              ▼                                               ▼
-                         stopping ◀──stop/forceStop─────────────────▶ crashed
-                              │                                               │
-                              ▼                                               ▼
-                         stopped ◀───manual_stop─────────────▶ auto_restart?
-                                                                              │
-                                                                      ┌────────┴────────┐
-                                                                      ▼                 ▼
-                                                                attempt < max      attempt ≥ max
-                                                                      │                 │
-                                                                      ▼                 ▼
-                                                                starting (retry)   stopped (limit)
-```
+## Данные и секреты
 
-### События (входы автомата)
+Settings v2 разделяет backend/ui; запись атомарна, проверяет ревизию и сохраняет backup.
+Повреждённый оригинал сохраняется, будущая версия не перезаписывается. INI сохраняет
+неизвестные строки и отклоняет внешние изменения. Backup/restore использует staging,
+проверки CRC/путей/ссылок и предварительную копию текущего Saved.
 
-- `START` (automatic?: boolean)
-- `PROCESS_SPAWNED` (pid, identity)
-- `QUERY_READY`
-- `QUERY_FAILED`
-- `STOP_REQUESTED` (force?: boolean)
-- `PROCESS_EXITED` (manual: boolean)
-- `RESTART_TIMER`
-- `IDENTITY_LOST`
+Секреты — provider-tagged envelope; Windows DPAPI CurrentUser вызывается helper-процессом
+по stdin/stdout без секрета в argv/environment/файле. Неизвестный провайдер блокирует запуск,
+а не превращает пароль в пустой. Старый safeStorage распознаётся только для миграции;
+миграция копирует настройки в новый каталог, сбрасывает секрет/автоматизацию и требует
+повторного ввода. [BACKEND.md](BACKEND.md), [WINDOWS_SECRETS.md](WINDOWS_SECRETS.md).
 
-### Действия (side effects)
+## Launcher, сборка и завершение
 
-- `spawnProcess(config)` → возвращает pid
-- `terminateProcess(identity)` → force kill
-- `emitStatus(state)` → событие `server.status`
-- `scheduleRestart(attempt)` / `clearRestartTimer()`
-- `persistIdentity(record)` / `clearIdentity(record)`
+Native launcher запускает bundled Node без консоли и shell. Приватный stdin/stdout
+протокол и случайный token подтверждают ready/shutdown; health instance сверяется
+с приватным ready. Повторный запуск сигнализирует существующему launcher.
+Трей открывает браузер/логи; HKCU autostart включается только явным действием пользователя.
 
-### Guards
+Vite собирает отдельно backend и web. Portable ZIP включает native EXE, Node x64,
+его лицензию, backend/resources/web и production node_modules. Пользователю не нужен SDK.
 
-- `canStart` = статус `stopped` и нет внешнего процесса
-- `canStop` = статус `running`/`starting` и идентичность подтверждена
-- `canForceStop` = идентичность подтверждена
-- `shouldAutoRestart` = `autoRestart` включён, остановка не ручная, `attempt < maxAttempts`
+Shutdown прекращает приём команд, отменяет принадлежащий SteamCMD, ждёт lock/мониторинг,
+останавливает планировщики/UPnP renewal, сохраняет журнал и освобождает data-directory guard.
+Выход backend не сохраняет и не останавливает игру. Закрытие браузера не останавливает backend.
 
-### Владелец состояния
+## Проверки и ограничения
 
-Только модуль `server` (автомат) меняет состояние процесса.
+Vitest: `tests/**/*.test.{ts,tsx}`. Playwright Chromium: `tests/browser/*.spec.ts`, built
+backend/web. Native/portable smoke использует временные каталоги и синтетические процессы.
+Реальная игра, Steam depot, настоящие saves и настройки ОС/сети в автотестах не используются.
 
-- `MonitoringService` только сообщает факты (`queryReady`/`queryFailed`), не вызывает `setState`.
-- `Installation` не выставляет `installing`/`updating` как статус процесса — это отдельная операция.
-
-## Сценарии (Use Cases)
-
-Расположение: `main/app/use-cases/*.ts`
-
-Примеры:
-
-- `startServer.ts` — проверка портов, updateBeforeStart, запуск автомата.
-- `stopServer.ts` — graceful/force, координация с диалогом подтверждения.
-- `installServer.ts` — ensureStopped, backup, steamcmd, commit.
-- `updateServer.ts` — то же + validate.
-- `deleteWorld.ts` — ensureStopped, backup, удаление.
-- `restoreBackup.ts` — ensureStopped, pre-restore backup, staging, swap.
-
-Правила:
-
-- Сценарий принимает явные параметры, валидирует их, вызывает доменные модули через их публичный API (`index.ts`).
-- Диалоги/подтверждения — на границе (IPC handler / tray), не внутри сценария.
-- IPC/трей/автозапуск/планировщик вызывают одни и те же сценарии.
-- Чтения (getStatus, listWorlds, getConfig...) — не сценарии, а прямые запросы к доменам.
-
-## Хранение настроек
-
-- `SettingsService` — внутренний модуль `main/settings/`.
-- Другие модули не получают `settings.data` целиком.
-- Операции: `getConfig()`, `saveConfig(config)`, `getSettings()`, `saveSettings(settings)`, `getBackupRoot()`, `isSecretLocked()`.
-- Пароль: только в `safeStorage`, никогда в открытом виде в файлах/логах/IPC.
-- Миграция схемы настроек — внутри `settings/`, тесты на временных файлах.
-
-## IPC и Preload
-
-### Реестр (единый источник)
-
-```ts
-// shared/ipc/registry.ts (примерная структура)
-export const ipcRegistry = {
-  server: {
-    start: { input: void, output: void, events: ['status'] },
-    stop: { input: void, output: void, events: ['status'] },
-    forceStop: { input: { confirm: true }, output: void, events: ['status'] },
-    getStatus: { input: void, output: ServerState },
-    onStatusChange: ServerState,
-    onLog: LogLine[],
-  },
-  // ... другие домены
-}
-```
-
-### Preload
-
-Строит `window.api` автоматически из реестра. Ручного дублирования методов нет.
-
-### Транспорт (main/ipc/)
-
-- Проверка отправителя (`senderFrame`, URL, `contextIsolation`, `sandbox`).
-- Валидация входа через схему реестра.
-- Вызов сценария (для команд) или доменного запроса (для чтений).
-- Нормализация ошибок: `{ ok: false, error: { code, message, details } }`.
-- Валидация выхода/событий в dev/test (или всегда, если дешево).
-- Проверка полноты: при старте/в тестах — у каждой операции из реестра есть обработчик; лишние обработчики без описания — ошибка.
-
-## Renderer — Features + TanStack Query
-
-### Структура `features/<domain>/`
-
-```
-features/<domain>/
-  api.ts           # Хуки useXxx, ключи запросов, инвалидация по событиям
-  components/      # UI-компоненты домена
-  pages/           # Страницы (если несколько) или одна страница
-```
-
-### Данные
-
-- **TanStack Query**: серверные данные (config, worlds, backups, metrics, players, network, installation info).
-- **События main** (`onStatusChange`, `onLog`, `onProgress`, `onMetrics`) → инвалидация/обновление конкретных запросов, не перезагрузка всего `snapshot`.
-- **Zustand**: только локальное UI-состояние (модальные окна, вкладки, фокус, `dirty` конкретной формы).
-
-### Навигация и dirty
-
-- `useDirty(formKey)` — флаг грязности привязан к форме/маршруту.
-- Блокировка ухода с маршрута при `dirty` — через `useEffect` + `beforeunload` / `NavLink.onClick`.
-- Нет глобального `dirty` для всего приложения.
-
-## Безопасность (сохраняется без изменений)
-
-- `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`.
-- `shell: false`, `spawn` только с массивами аргументов.
-- Проверка путей: `inside(root, relative)`, `rejectLinks`, `writable`, `protectedRoots`.
-- `safeStorage` для паролей, не в plaintext.
-- IPC: проверка `senderFrame === mainFrame`, trusted URL, схема входа.
-- CSP: `script-src 'self'` (prod), `connect-src` только dev WS origin.
-
-## Инфраструктура (main/infra/)
-
-Конкретные функции, не абстракции:
-
-- `filesystem.ts` — `exists`, `walk`, `atomicWrite`, `rejectLinks`, `inside`, `diskFree`, `writable`.
-- `archives.ts` — `createArchive`, `extractArchive`, `copyArchive` (streaming, CRC, лимиты).
-- `ini.ts` — `readIni`, `saveIni`, `patchIni`, `readSection`, `revision` (сохраняет неизвестные ключи/комментарии).
-- `process-driver.ts` — `inspect`, `launch`, `terminate` (PowerShell-скрипт, строгая идентичность).
-- `logging.ts` — `LogService` (tail файлов, батчинг, редукция секретов).
-
-## Abiotic Factor (main/abiotic/)
-
-Единое место знаний об игре:
-
-- `constants.ts` — `APP_ID = '2857200'`, `STEAMCMD_URL`, порты, лимиты игроков.
-- `paths.ts` — функции: `executable(root)`, `saved(root)`, `worlds(root)`, `logs(root)`, `sandboxFile(root, world)`, `adminFile(root)`.
-- `launch-arguments.ts` — `buildArgs(config, redact?)` → `string[]`.
-- `sandbox-file.ts` — схема/валидация/импорт/экспорт `SandboxSettings.ini`.
-- `admin-file.ts` — чтение/запись `[Moderators]` в `Admin.ini`.
-- `query.ts` — `queryPlayers(port)` через `gamedig`, схема ответа.
-
-## Тестирование
-
-- Unit/интеграционные: `tests/*.test.ts` (vitest, jsdom, без Electron).
-- E2E: `tests/electron/*.spec.ts` (Playwright, production build, временный `userData`).
-- Фикстуры: временные директории (`fs.mkdtemp`), поддельные часы/процесс/fs.
-- Не запускаем: реальный SteamCMD, игровой сервер, сетевые настройки, реальные сохранения.
-
-## Не входит в архитектуру (⊘)
-
-- RCON / консольные команды / управление банами — не подтверждены.
-- Гарантированное сохранение мира при остановке — нет официального механизма.
-- Автоматическая настройка брандмауэра и гарантированная доступность через NAT/CG-NAT. UPnP IGD поддерживается только для запущенного не-LAN сервера при доступном роутере; внешний доступ не подтверждается.
-- Подпись установщика (SmartScreen предупредит).
-- Linux/macOS.
+Чистая Windows, ручной tray/autostart, реальный HTTPS proxy и игровой процесс требуют
+отдельной приёмки. Linux/Wine/Docker — следующий отдельный этап, не реализован.
+Текущая матрица: [WEB_MIGRATION_STAGE_7.md](WEB_MIGRATION_STAGE_7.md).

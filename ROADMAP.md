@@ -9,7 +9,7 @@
 - [x] Этап 4: HTTP/SSE и административный доступ.
 - [x] Этап 5: React в браузере.
 - [x] Этап 6: Windows portable/tray (реализация; чистая Windows — приёмка этапа 7).
-- [ ] Этап 7: Windows-приёмка и удаление Electron.
+- [ ] Этап 7: Electron удалён, автоматическая приёмка готова; ручная чистая Windows ещё впереди.
 - [ ] Этап 8: Linux/Wine/Docker после Windows-приёмки.
 
 Подробности: [план](docs/WEB_MIGRATION_PLAN.md),
@@ -83,3 +83,14 @@ Browser E2E 1/1, Electron E2E 2/2. Сохраняются 58 исходных fo
 Чистая Windows, ручные клики трея/фактический вход с autostart ещё не проверены.
 Полное удаление Electron из зависимостей, preload/IPC и сборки **предусмотрено этапом 7**.
 Работа остановлена на границе этапа 6; этап 7 не начат. Игра/depot/saves и настройки ОС не трогались.
+
+Этап 7 — код и автоматическая приёмка готовы: Electron/preload/IPC и сборочные зависимости
+удалены; остаются Node backend, браузерный React UI и native Windows launcher.
+Playwright по умолчанию браузерный: 5/5 (навигация, backup/restore, внешний INI edit,
+offline/reconnect и restart backend). Unit/integration — 197/197 в 28 файлах;
+10 тестов удалённого IPC/native-dialog заменены 3 browser force-stop проверками.
+Lint — 0/0, typecheck/build/portable ZIP и два smoke без системного Node PATH прошли.
+Обновлены инструкции и правила слоёв, добавлен [откат portable](docs/PORTABLE_UPGRADE.md).
+Отчёт: [этап 7](docs/WEB_MIGRATION_STAGE_7.md). Остались 53 исходных format-долга и chunk 700.24 kB.
+**Этап не закрыт полностью:** чистая Windows, ручной tray/autostart и другой пользователь
+не проверены. Windows-релиз не опубликован; этап 8 не начат. Игра/depot/saves и ОС/сеть не трогались.

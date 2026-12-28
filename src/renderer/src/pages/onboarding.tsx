@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
 import type { InstallationInfo } from '../../../shared/types'
-import { api, isWeb } from '../client'
+import { api } from '../client'
 import { BackendPaths } from '../components/backend-paths'
 import { Notice, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
@@ -12,7 +12,7 @@ import { useSnapshot } from '../hooks/use-snapshot'
 import { perform, unwrap, useAppStore } from '../stores/app'
 import { ConfigForm } from './configuration'
 import { InstallationProgress } from './installation'
-import { DirectoryStep, WelcomeStep, WizardSteps } from './onboarding-welcome'
+import { DirectoryStep, WizardSteps } from './onboarding-welcome'
 
 interface OnboardingState {
   step: number
@@ -168,8 +168,7 @@ export function Onboarding({ onClose }: { onClose: () => void }): React.JSX.Elem
         </Button>
       </div>
       <WizardSteps step={step} />
-      {step === 0 && isWeb() ? <BackendPaths /> : null}
-      {step === 0 && !isWeb() ? <WelcomeStep onSelect={select} /> : null}
+      {step === 0 ? <BackendPaths /> : null}
       {step === 1 ? (
         <DirectoryStep
           info={snapshot.installation}

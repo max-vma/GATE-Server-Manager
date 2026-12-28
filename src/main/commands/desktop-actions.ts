@@ -1,7 +1,8 @@
 import type { Settings } from '../../shared/schemas'
 import type { ServerProcessService } from '../server'
 
-// Implemented by the temporary Electron entry point, never by the command executor.
+// Legacy internal command ports. The Node host rejects native dialogs and OS effects;
+// HTTP exposes only its explicit allowlist and uses separate file-transfer routes.
 export interface DesktopActions {
   pickDirectory(title: string): Promise<string | null>
   confirmNonEmptyDirectory(): Promise<boolean>

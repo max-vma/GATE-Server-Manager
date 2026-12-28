@@ -12,8 +12,8 @@
   импорты, доступность и React-практики, а также ограничения сложности и размера.
 - **Читаемость важнее краткости.** Большие страницы и компоненты делятся на небольшие модули;
   длинные функции разбиваются на хелперы и хуки; повторяющиеся выражения выносятся в константы.
-- **Поведение и безопасность не меняются ради стиля.** Main владеет системными операциями,
-  renderer использует только типизированный `window.api`, IPC валидируется, `spawn` вызывается
+- **Поведение и безопасность не меняются ради стиля.** Backend владеет системными операциями,
+  браузер использует типизированный HTTP client, входы/сессия/Origin/CSRF валидируются, `spawn` вызывается
   с массивами аргументов и `shell: false`.
 - **Нет локальных отключений правил.** В `src/` и `tests/` не должно быть `eslint-disable`,
   `@ts-ignore`, `@ts-expect-error` и `any` без крайней необходимости (сейчас их нет).
@@ -26,11 +26,11 @@ pnpm format:check  # проверка форматирования
 pnpm lint          # eslint .
 pnpm lint:fix      # eslint . --fix (после него запускайте prettier)
 pnpm check         # format:check + lint + typecheck + test
-pnpm build         # typecheck + electron-vite build
+pnpm build         # typecheck + Vite backend/web
 ```
 
 Если `pnpm` не находится в `PATH`, используйте `corepack pnpm <команда>`. Для скриптов,
-которые внутри вызывают `pnpm` (`check`, `build`, `test:electron`), нужен доступный `pnpm`
+которые внутри вызывают `pnpm` (`check`, `build`, `dev`), нужен доступный `pnpm`
 в `PATH` (например, временный shim, вызывающий `corepack pnpm`).
 
 ## 3. Форматирование (`.prettierrc.json`)
@@ -112,14 +112,14 @@ pnpm build         # typecheck + electron-vite build
 - Сортировка импортов и экспортов — `simple-import-sort`.
 - `import-x/newline-after-import`, `import-x/no-duplicates`.
 - Запрещённые направления импортов (`import-x/no-restricted-paths`):
-  - `main` не может импортировать `renderer` и `preload`;
-  - `preload` не может импортировать `main` и `renderer`;
-  - `renderer` не может импортировать `main` и `preload`;
-  - `shared` не может импортировать `main`, `renderer`, `preload`.
-- Renderer не может импортировать `electron` и Node-встроенные модули — только `window.api`
-  и `src/shared`.
-- `shared` не использует Node/Electron API (код выполняется во всех процессах).
-- `main`/`preload` не зависят от React и renderer-библиотек.
+  - `main` (ядро) не может импортировать `renderer` и `backend`;
+  - `renderer` (браузер) не может импортировать `main`, `backend`, `adapters`;
+  - `shared` не может импортировать `main`, `renderer`, `backend`, `adapters`;
+  - `backend` и `adapters` не могут импортировать UI; adapters не импортирует backend.
+- Renderer не может импортировать Electron и Node-встроенные модули — системные операции
+  доступны только через `client/` и явный HTTP allowlist. `window.api`/preload больше нет.
+- `shared` не использует Node/Electron API (код выполняется на сервере и в браузере).
+- `main`/`backend`/`adapters` не зависят от React и renderer-библиотек или Electron.
 - Node-встроенные модули импортируются с префиксом `node:` (`unicorn/prefer-node-protocol`).
 - Перехваченная ошибка в `catch` называется `error` (`unicorn/catch-error-name`).
 
@@ -172,6 +172,7 @@ pnpm build         # typecheck + electron-vite build
 3. `pnpm typecheck`.
 4. `pnpm test`.
 5. `pnpm build`.
-6. При изменении UI/сценариев — `pnpm test:electron` (использует production-сборку в `out/`).
+6. При изменении UI/сценариев — `pnpm test:web` (Chromium, production backend/web в `out/`).
+   Для Windows-поставки — `pnpm dist:portable`, затем `pnpm test:portable -Archive <ZIP>`.
 7. Обновить `ROADMAP.md` и `CONTEXT.md`, зафиксировав реальные результаты и оставшиеся
    ограничения.

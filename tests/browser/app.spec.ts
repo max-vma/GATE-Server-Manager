@@ -3,9 +3,9 @@ import fs from 'node:fs/promises'
 import net from 'node:net'
 import path from 'node:path'
 
-import { expect, test } from '@playwright/test'
+import { type BrowserContext, expect, test } from '@playwright/test'
 
-import { executable, sandboxFile } from '../../src/main/abiotic'
+import { executable, sandboxFile, saved } from '../../src/main/abiotic'
 import { atomicWrite } from '../../src/main/infra/filesystem'
 import { temporaryDirectory } from '../fixtures/temporary-directory'
 
@@ -15,7 +15,15 @@ let game: string
 let url: string
 let child: ChildProcess
 let exited: Promise<number | null>
+let session: Awaited<ReturnType<BrowserContext['storageState']>> | undefined
 const adminPassword = 'browser-admin-fixture'
+test.describe.configure({ mode: 'serial' })
+
+test.beforeEach(async ({ context }) => {
+  if (session) {
+    await context.addCookies(session.cookies)
+  }
+})
 
 async function freePort(): Promise<number> {
   const server = net.createServer()
@@ -49,11 +57,19 @@ test.beforeAll(async () => {
     config,
     JSON.stringify({ dataDirectory: data, serverDirectory: game, http: { port } }),
   )
-  child = spawn(process.execPath, [path.resolve('out/backend/index.js'), '--config', config], {
-    shell: false,
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-  })
+  await startFixture()
+})
+
+async function startFixture(): Promise<void> {
+  child = spawn(
+    process.execPath,
+    [path.resolve('out/backend/index.js'), '--config', path.join(root, 'backend.json')],
+    {
+      shell: false,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    },
+  )
   let output = ''
   const ready = new Promise<void>((resolve, reject) => {
     const append = (chunk: Buffer): void => {
@@ -72,13 +88,17 @@ test.beforeAll(async () => {
 
   exited = new Promise((resolve) => child.once('exit', resolve))
   await ready
-})
+}
 
-test.afterAll(async () => {
+async function stopFixture(): Promise<void> {
   if (child.connected) {
     child.send('shutdown')
     await exited
   }
+}
+
+test.afterAll(async () => {
+  await stopFixture()
 
   if (root) {
     await fs.rm(root, { recursive: true, force: true })
@@ -159,8 +179,127 @@ test('browser setup, secret-free config, second tab, draft protection and downlo
   await page.getByRole('button', { name: 'Выйти', exact: true }).click()
   await page.getByLabel('Пароль администратора', { exact: true }).fill(adminPassword)
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page.getByText('Backend подключён', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Название сервера', { exact: true })).toHaveValue(
     'Retained after login',
   )
   expect(errors).toEqual([])
+  session = await context.storageState()
+})
+
+test('persisted configuration, navigation and stopped fixture without a native bridge', async ({
+  page,
+}) => {
+  await page.goto(url)
+  await expect(page.getByRole('heading', { name: 'Обзор комплекса' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Остановить', exact: true })).toBeDisabled()
+  expect(await page.evaluate(() => 'require' in window || 'api' in window)).toBe(false)
+  for (const route of [
+    'Настройки сервера',
+    'Консоль',
+    'Игроки',
+    'Резервные копии',
+    'Установка и обновления',
+    'Сетевая диагностика',
+    'Настройки приложения',
+  ]) {
+    await page.getByRole('link', { name: route, exact: true }).first().click()
+    await expect(page.getByRole('heading', { name: route, exact: true })).toBeVisible()
+  }
+  await page.getByRole('link', { name: 'Настройки сервера', exact: true }).click()
+  await expect(page.getByLabel('Название сервера', { exact: true })).toHaveValue('First-tab update')
+  await page.reload()
+  await expect(page.getByLabel('Название сервера', { exact: true })).toHaveValue('First-tab update')
+  expect(await fs.readFile(executable(game), 'utf8')).toBe('fixture executable: never started')
+})
+
+test('browser backup, cancelled restore and confirmed restore preserve pre-restore data', async ({
+  page,
+}) => {
+  const file = path.join(saved(game), 'acceptance-fixture.txt')
+  await atomicWrite(file, 'original fixture')
+  await page.goto(`${url}/#/backups`)
+  await page.getByRole('button', { name: 'Создать копию', exact: true }).click()
+  const manual = page.getByRole('row').filter({ hasText: 'Вручную' })
+  await expect(manual).toHaveCount(1)
+  await fs.writeFile(file, 'changed fixture')
+  await manual.getByRole('button', { name: 'Восстановить', exact: true }).click()
+  await page.getByRole('button', { name: 'Отмена', exact: true }).click()
+  expect(await fs.readFile(file, 'utf8')).toBe('changed fixture')
+  await manual.getByRole('button', { name: 'Восстановить', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Подтвердить', exact: true }).click()
+  await expect.poll(() => fs.readFile(file, 'utf8')).toBe('original fixture')
+  await expect(page.getByRole('row').filter({ hasText: 'Перед восстановлением' })).toHaveCount(1)
+})
+
+test('external INI edits reject a stale browser form without overwriting unknown lines', async ({
+  page,
+}) => {
+  await page.goto(`${url}/#/sandbox`)
+  const input = page.locator('input#EnemyHealthMultiplier')
+  await expect(input).toHaveValue('2')
+  await input.fill('3')
+  const file = sandboxFile(game, 'Cascade')
+  const external = '[SandboxSettings]\nEnemyHealthMultiplier=4\nUnknown=external-preserved\n'
+  await fs.writeFile(file, external)
+  const rejected = page.waitForResponse(async (response) => {
+    if (!response.url().includes('/api/operations/') || response.request().method() !== 'GET') {
+      return false
+    }
+    const body = (await response.json()) as {
+      operation?: { result?: { error?: { code: string } } }
+    }
+    return body.operation?.result?.error?.code === 'EXTERNAL_CHANGE'
+  })
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await rejected
+  expect(await fs.readFile(file, 'utf8')).toBe(external)
+  await expect(input).toHaveValue('3')
+})
+
+test('network reconnect and backend restart keep a dirty draft without replaying commands', async ({
+  page,
+  context,
+}) => {
+  await page.goto(`${url}/#/configuration`)
+  await expect(page.getByText('Backend подключён', { exact: true })).toBeVisible()
+  await page.getByLabel('Название сервера', { exact: true }).fill('Offline retained draft')
+  const commands: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/api/commands/')) {
+      commands.push(request.url())
+    }
+  })
+  await context.setOffline(true)
+  await expect(
+    page.getByText('Соединение потеряно. Изменяющие команды не повторяются.', { exact: true }),
+  ).toBeVisible()
+  await context.setOffline(false)
+  await expect(page.getByText('Backend подключён', { exact: true })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByLabel('Название сервера', { exact: true })).toHaveValue(
+    'Offline retained draft',
+  )
+  await stopFixture()
+  await startFixture()
+  await page.getByRole('button', { name: 'Подключиться снова', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Операция не выполнена' })
+    .getByRole('button', { name: 'Закрыть', exact: true })
+    .first()
+    .click()
+  await expect(page.getByRole('heading', { name: 'Вход администратора' })).toBeVisible()
+  await page.getByLabel('Пароль администратора', { exact: true }).fill(adminPassword)
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page.getByText('Backend подключён', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Название сервера', { exact: true })).toHaveValue(
+    'Offline retained draft',
+  )
+  expect(commands).toEqual([])
+  const persisted = JSON.parse(await fs.readFile(path.join(data, 'settings.json'), 'utf8')) as {
+    config: { name: string }
+  }
+  expect(persisted.config.name).toBe('First-tab update')
+  expect(await fs.readFile(path.join(data, 'logs/main.log'), 'utf8')).not.toContain(
+    'private-game-fixture',
+  )
 })

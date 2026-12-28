@@ -7,7 +7,6 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { defaultServerConfig, serverConfigSchema } from '../../../shared/schemas'
-import { api, isWeb } from '../client'
 import { saveConfig } from '../client/browser-api'
 import { Notice, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
@@ -166,9 +165,7 @@ function useConfigForm(onSaved?: () => void) {
 
   const submit = handleSubmit(async ({ revision, ...values }) => {
     try {
-      const saved = await unwrap(
-        isWeb() ? saveConfig(values, revision) : api.configuration.save(values),
-      )
+      const saved = await unwrap(saveConfig(values, revision))
 
       reset(saved)
       await useAppStore.getState().load()

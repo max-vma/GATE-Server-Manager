@@ -1,5 +1,45 @@
 # Контекст проекта
 
+## 2026-12-28 — веб-миграция, этап 7 (код готов, ручная приёмка ожидается)
+
+Electron удалён из исходников, зависимостей и сборки: host/bootstrap/window/security,
+preload/IPC, electron-vite/electron-builder и их конфиги, Electron E2E и 10 тестов
+удалённого IPC/native stop-dialog. `src/main` — независимое ядро, `src/renderer` — браузер;
+исторические имена не менялись. Browser Api facade теперь прямой экспорт browserApi,
+без window.api/proxy/isWeb. Маркер electron-safe-storage остаётся для безопасной миграции.
+Legacy internal contracts/DesktopActions непубличны; Node отклоняет native dialogs/OS effects.
+
+`pnpm build` собирает только backend/web, `pnpm dev --config <absolute JSON>` пересобирает
+и запускает тот же Node backend (без hot reload). `pnpm test:web` использует основной
+playwright.config.ts. `dist:win`, preview, test:electron и отдельный playwright.web.config удалены.
+В portable включаются инструкции обновления/отката. README, архитектура, ограничения,
+AGENTS.md/CODE_STYLE.md и ESLint описывают browser/API/backend вместо Electron.
+
+Browser E2E — 5 сценариев: setup/секреты/две вкладки/INI upload/download/login;
+навигация/reload; backup/restore с отменой/предварительной копией; внешняя INI правка;
+offline/reconnect и настоящий restart built backend с новым входом/сохранением черновика.
+Обнаруженный offline-индикатор исправлен: offline закрывает SSE, online перечитывает данные,
+mutation не повторяется. Тесты переиспользуют сессию, backend rate limit не ослаблен.
+Error-dialog ожидаемой ошибки snapshot после restart закрывается перед новым входом.
+
+Проверки: lint 0/0, typecheck/build, 197 тестов в 28 файлах, Browser E2E 5/5.
+Число unit/integration: 204 − 10 удалённых транспортных + 3 browser force-stop = 197.
+`pnpm dist:portable` собрал
+dist/GATE-0.1.0-windows-x64-9240ec0405f54bd1a163a560a1ac2f09.zip;
+`pnpm test:portable -Archive <ZIP>` прошёл дважды без системного Node в PATH, в пути с
+кириллицей/пробелами. Concurrent unit+packaging повторил прежний 20 s recovery timeout;
+полный повтор отдельно прошёл 197/197, timeouts/assertions не менялись. Первый build
+прерван tool timeout 120 s (артефакт a1b23a3e не принят); новый build с лимитом 600 s успешен.
+Format-долг — 53 неизменённых файла, главный chunk 700.24 kB, 4 deprecated prod deps;
+React/jsx-a11y plugins не объявляют peer ESLint 10, фактический lint проходит.
+
+Отчёт: [docs/WEB_MIGRATION_STAGE_7.md](docs/WEB_MIGRATION_STAGE_7.md).
+Обновление/откат: [docs/PORTABLE_UPGRADE.md](docs/PORTABLE_UPGRADE.md).
+**Этап 7 не закрыт как Windows-релиз:** чистая Windows, клики трея/browser/logs, crash
+при трее, фактический вход с autostart, другая учётная запись и ручной upgrade/rollback
+остаются приёмкой. Этап 8 не начат. Игра, Steam depot и настоящие saves не использовались,
+OS/network settings не менялись. Коммит и публикация релиза не выполнялись.
+
 ## 2026-12-28 — веб-миграция, этап 6
 
 Реализация Windows portable/tray завершена. Отчёт:

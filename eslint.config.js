@@ -44,28 +44,16 @@ const namingConvention = [
 const layerZones = [
   { target: './src/shared', from: './src/adapters' },
   { target: './src/renderer', from: './src/adapters' },
-  { target: './src/preload', from: './src/adapters' },
   { target: './src/adapters', from: './src/renderer' },
-  { target: './src/adapters', from: './src/preload' },
   { target: './src/adapters', from: './src/backend' },
-  { target: './src/adapters', from: './src/main/ipc' },
-  { target: './src/adapters', from: './src/main/bootstrap' },
   { target: './src/shared', from: './src/backend' },
   { target: './src/renderer', from: './src/backend' },
-  { target: './src/preload', from: './src/backend' },
   { target: './src/main', from: './src/backend' },
   { target: './src/backend', from: './src/renderer' },
-  { target: './src/backend', from: './src/preload' },
-  { target: './src/backend', from: './src/main/ipc' },
-  { target: './src/backend', from: './src/main/bootstrap' },
   { target: './src/renderer', from: './src/main' },
-  { target: './src/renderer', from: './src/preload' },
   { target: './src/main', from: './src/renderer' },
-  { target: './src/preload', from: './src/main' },
-  { target: './src/preload', from: './src/renderer' },
   { target: './src/shared', from: './src/main' },
   { target: './src/shared', from: './src/renderer' },
-  { target: './src/shared', from: './src/preload' },
 ]
 
 export default tseslint.config(
@@ -163,7 +151,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/main/**/*.{ts,tsx}', 'src/preload/**/*.{ts,tsx}', 'tests/**/*.ts'],
+    files: [
+      'src/main/**/*.{ts,tsx}',
+      'src/backend/**/*.ts',
+      'src/adapters/**/*.ts',
+      'tests/**/*.ts',
+    ],
     languageOptions: { globals: { ...globals.node } },
   },
   {
@@ -194,7 +187,7 @@ export default tseslint.config(
           patterns: [
             {
               group: ['electron', 'node:*', ...nodeBuiltins],
-              message: 'Renderer must use window.api or shared modules only.',
+              message: 'Browser UI must use the typed HTTP client or shared modules only.',
             },
           ],
         },
@@ -218,15 +211,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/main/**/*.{ts,tsx}', 'src/preload/**/*.{ts,tsx}'],
+    files: ['src/main/**/*.{ts,tsx}', 'src/backend/**/*.ts', 'src/adapters/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              group: ['react', 'react-*'],
-              message: 'Main and preload processes must not depend on renderer libraries.',
+              group: ['electron', 'electron-*', 'react', 'react-*'],
+              message: 'Backend and core must not depend on Electron or browser UI libraries.',
             },
           ],
         },
