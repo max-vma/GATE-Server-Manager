@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle, Copy, Network, RefreshCw, WifiOff } from 'luc
 import { useTranslation } from 'react-i18next'
 
 import type { NetworkInfo } from '../../../shared/types'
+import { api } from '../client'
 import { Loading, Notice, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useResource } from '../hooks/use-resource'
@@ -167,7 +168,7 @@ function NetworkContent({
 }
 
 export function NetworkPage(): React.JSX.Element {
-  const { data, loading, reload } = useResource(window.api.network.get, 5000)
+  const { data, loading, reload } = useResource(api.network.get, 5000)
   const { t } = useTranslation()
 
   return (

@@ -2,6 +2,7 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
 import en from './en.json'
+import { webEnglish } from './web-en'
 
 const ru = {
   status: {
@@ -20,7 +21,7 @@ const ru = {
 
 export function configureI18n(): void {
   void i18n.use(initReactI18next).init({
-    resources: { ru: { translation: ru }, en: { translation: en } },
+    resources: { ru: { translation: ru }, en: { translation: { ...en, ...webEnglish } } },
     lng: 'ru',
     fallbackLng: 'ru',
     keySeparator: false,

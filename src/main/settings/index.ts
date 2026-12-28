@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { type ServerConfig, serverConfigSchema } from '../../shared/server'
 import type { Settings } from '../../shared/settings'
+import type { WebInput } from '../../shared/web-contracts'
 import { AppError } from '../utils/errors'
 import { SettingsRepository } from './repository'
 import { defaultStoredData, splitSettings, storageSchema, type StoredData } from './schema'
@@ -98,6 +99,18 @@ export class SettingsService {
 
   async changePassword(password: string): Promise<void> {
     await this.writeConfig({ ...this.data.config, password })
+  }
+
+  async applyPublicConfig(input: WebInput<'web.configuration.apply'>): Promise<void> {
+    if (input.password.action === 'keep') {
+      await this.commit({ ...this.data, config: { ...input.config, password: '' } })
+
+      return
+    }
+
+    const password = input.password.action === 'replace' ? input.password.value : ''
+
+    await this.writeConfig({ ...input.config, password })
   }
 
   async saveConfig(config: ServerConfig): Promise<ServerConfig> {

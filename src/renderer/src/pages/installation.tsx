@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { InstallationInfo, InstallProgress, ServerStatus } from '../../../shared/types'
 import { isServerActive } from '../../../shared/types'
+import { api } from '../client'
 import { Empty, Notice, PageTitle, Panel, Status } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useSnapshot } from '../hooks/use-snapshot'
@@ -49,7 +50,7 @@ export function InstallationProgress(): React.JSX.Element {
         <Button
           variant="secondary"
           onClick={() => {
-            void perform(() => window.api.installation.cancel(), false)
+            void perform(() => api.installation.cancel(), false)
           }}
         >
           {t('Отмена')}
@@ -78,7 +79,7 @@ function InstallationHeader({
           variant="secondary"
           disabled={busy > 0 || active}
           onClick={() => {
-            void perform(() => window.api.installation.detectExistingServer())
+            void perform(() => api.installation.detectExistingServer())
           }}
         >
           <FolderOpen size={16} />
@@ -130,7 +131,7 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
         <Button
           disabled={!info.directory || busy > 0}
           onClick={() => {
-            void perform(() => window.api.installation.install())
+            void perform(() => api.installation.install())
           }}
         >
           <Download size={16} />
@@ -145,7 +146,7 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
       <Button
         disabled={blocked}
         onClick={() => {
-          void perform(() => window.api.installation.update())
+          void perform(() => api.installation.update())
         }}
       >
         <RefreshCw size={16} />
@@ -155,7 +156,7 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
         variant="secondary"
         disabled={blocked}
         onClick={() => {
-          void perform(() => window.api.installation.validate())
+          void perform(() => api.installation.validate())
         }}
       >
         <ShieldCheck size={16} />
@@ -164,7 +165,7 @@ function InstallActions({ info, busy, active }: InstallActionsProps): React.JSX.
       <Button
         variant="ghost"
         onClick={() => {
-          void perform(() => window.api.installation.openDirectory(), false)
+          void perform(() => api.installation.openDirectory(), false)
         }}
       >
         {t('Открыть папку')}
@@ -199,7 +200,7 @@ function ServerInstallPanel({
           variant="secondary"
           disabled={busy > 0 || active}
           onClick={() => {
-            void perform(() => window.api.installation.selectDirectory())
+            void perform(() => api.installation.selectDirectory())
           }}
         >
           <FolderOpen size={16} />

@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 
 import type { LogLine, Metrics, Result, Snapshot } from '../../../shared/types'
+import { api } from '../client'
+import { onRefresh } from '../client/state'
 
 interface AppStore {
   snapshot: Snapshot | null
@@ -14,6 +16,17 @@ interface AppStore {
   setDirty: (dirty: boolean) => void
   clearError: () => void
 }
+
+function mergeLogs(previous: LogLine[], next: LogLine[]): LogLine[] {
+  return [...new Map([...previous, ...next].map((line) => [line.id, line])).values()].slice(-5000)
+}
+
+function mergeMetrics(previous: Metrics[], next: Metrics): Metrics[] {
+  return [...new Map([...previous, next].map((value) => [value.time, value])).values()].slice(-180)
+}
+
+let loadGeneration = 0
+
 export const useAppStore = create<AppStore>((set) => ({
   snapshot: null,
   logs: [],
@@ -22,26 +35,44 @@ export const useAppStore = create<AppStore>((set) => ({
   error: null,
   dirty: false,
   load: async () => {
-    const result = await window.api.app.snapshot()
+    const generation = ++loadGeneration
+    const result = await api.app.snapshot()
+
+    if (generation !== loadGeneration) {
+      return
+    }
 
     if (result.ok)
-      set({ snapshot: result.data, logs: result.data.logs, metrics: result.data.metrics })
+      set((state) => ({
+        snapshot: {
+          ...result.data,
+          config:
+            JSON.stringify(state.snapshot?.config) === JSON.stringify(result.data.config)
+              ? (state.snapshot?.config ?? result.data.config)
+              : result.data.config,
+        },
+        logs: result.data.logs,
+        metrics: result.data.metrics,
+      }))
     else set({ error: result.error })
   },
   setDirty: (dirty) => set({ dirty }),
   clearError: () => set({ error: null }),
   subscribe: () => {
     const off = [
-      window.api.server.onStatusChange((server) =>
+      api.server.onStatusChange((server) =>
         set((s) => ({ snapshot: s.snapshot ? { ...s.snapshot, server } : null })),
       ),
-      window.api.server.onLog((logs) => set((s) => ({ logs: [...s.logs, ...logs].slice(-5000) }))),
-      window.api.installation.onProgress((progress) =>
+      api.server.onLog((logs) => set((s) => ({ logs: mergeLogs(s.logs, logs) }))),
+      api.installation.onProgress((progress) =>
         set((s) => ({ snapshot: s.snapshot ? { ...s.snapshot, progress } : null })),
       ),
-      window.api.monitoring.onMetrics((metric) =>
-        set((s) => ({ metrics: [...s.metrics, metric].slice(-180) })),
+      api.monitoring.onMetrics((metric) =>
+        set((s) => ({ metrics: mergeMetrics(s.metrics, metric) })),
       ),
+      onRefresh(() => {
+        void useAppStore.getState().load()
+      }),
     ]
 
     return () => off.forEach((unsubscribe) => unsubscribe())

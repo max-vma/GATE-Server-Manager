@@ -88,6 +88,7 @@ export interface BackupInfo extends BackupManifest {
   archiveSize: number
 }
 export interface SandboxDocument {
+  world?: string
   source: string
   revision: string
   values: Record<string, string>
@@ -110,6 +111,10 @@ export interface NetworkInfo {
   upnpMessage?: string
 }
 export interface AppInfo {
+  capabilities?: { desktop: boolean; fileTransfers: boolean; localDirectories: boolean }
+  passwordSet?: boolean
+  configurationRevision?: string
+  settingsRevision?: string
   version: string
   userData: string
   backupDirectory: string

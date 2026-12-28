@@ -1,5 +1,54 @@
 # Контекст проекта
 
+## 2026-12-28 — веб-миграция, этап 5
+
+Этап 5 завершён. Отчёт: [docs/WEB_MIGRATION_STAGE_5.md](docs/WEB_MIGRATION_STAGE_5.md).
+Инструкция: [docs/WEB_UI.md](docs/WEB_UI.md). Работа остановлена; этап 6 не начат.
+
+`pnpm build` собирает также out/web обычным Vite. Node раздаёт этот каталог через Fastify
+с того же origin, что API; основной адрес http://127.0.0.1:3210/, страницы используют hash routes.
+Если out/web отсутствует, backend API-only. pnpm dev пока запускает Electron.
+window.api остаётся только в client/index.ts как адаптер совместимости, не устанавливается
+в браузере. UI использует импортируемый typed Api facade и отдельный HttpClient.
+Electron/preload ещё не удалены: portable/tray — этап 6, удаление/приёмка — этап 7.
+
+WebGate показывает setup/login, CSRF/instance хранятся в памяти. При logout/expiry App не
+размонтируется: несохранённые поля остаются после входа. Есть индикатор соединения и reconnect.
+Нет автоматического повтора mutation: потерянный ответ сверяется GET по requestId.
+EventSource использует event cursor/log watermark; логи/метрики дедуплицируются. Resync
+перечитывает snapshot, сетевой разрыв использует штатное переподключение EventSource.
+Старый snapshot не перезаписывает более новый load; dirty-редакторы не обновляются принудительно.
+
+Форма не получает пароль/flags как лишние поля схемы: пустой пароль — keep, непустой — replace,
+отдельный clear требует веб-подтверждения. web.configuration.apply сохраняет поля/секрет атомарно
+и проверяет ревизию. web.settings.save аналогично защищает preferences; общий savePreferences
+сохраняет порядок capability validation → commit → OS effects (headless ничего не включает).
+Sandbox save привязан к миру, а не только revision. Старые desktop API совместимы.
+Windows tray/autostart-настройки скрыты по capabilities. React/Radix confirm заменил window.confirm.
+
+Пути задаёт только локальный backend.json. installDirectory принимает существующую пустую папку
+или установку с ожидаемым EXE для повторного запуска; неизвестная непустая папка отклоняется.
+serverDirectory и installDirectory взаимоисключающие. Мастер объясняет backend-пути,
+не принимает произвольный путь клиента. Автоматический download/start игры не добавлен.
+
+Файловые POST /api/files/:kind/import/export используют сессию, Origin/CSRF/instance,
+общий executor/fileTask/OperationLock и серверную проверку остановки. Binary INI ≤ 2 MiB,
+ZIP ≤ 256 MiB, до 8 staged transfers/downloads; экспорт ≤ 2 GiB после формирования.
+Downloads одноразовые, только для создавшей сессии, TTL 5 минут; поток проверяет сессию.
+Ошибки/обрыв/shutdown очищают временные файлы. После аварии cleanStaging удаляет только
+помеченные каталоги с известными UUID-артефактами; неизвестные файлы сохраняются.
+Общий HTTP requestTimeout 15 s может прервать медленный upload раньше pipeline limit 120 s.
+
+Финальные проверки: lint — 0 ошибок/предупреждений, typecheck/build прошли;
+189 тестов в 27 файлах, Browser Chromium E2E 1/1, Electron E2E 2/2 прошли.
+E2E outputDir разделены, чтобы параллельные проверки не удаляли чужие артефакты.
+20 новых unit/integration тестов в четырёх файлах. Chromium установлен в Playwright cache.
+format:check сохраняет 58 исходных долгов; изменённые файлы отформатированы.
+Главные UI chunks выросли примерно до 700 kB; предупреждение не скрыто.
+git diff --check — 0. Реальная игра/depot/настоящие saves и OS/network settings не трогались.
+E2E использует built backend, текущий Windows DPAPI и фиктивный EXE, который не запускается.
+Чистая Windows, другой пользователь, WAN/large-file proxy и полный portable остаются впереди.
+
 ## 2026-12-28 — веб-миграция, этап 4
 
 Этап 4 завершён. Отчёт: [docs/WEB_MIGRATION_STAGE_4.md](docs/WEB_MIGRATION_STAGE_4.md).

@@ -1,9 +1,10 @@
 import { LoaderCircle } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import type { Snapshot } from '../../../shared/types'
+import { confirmAction } from '../client/dialogs'
 import { navigation } from '../navigation'
 import { AppRoutes, Onboarding } from '../routes'
 import { useAppStore } from '../stores/app'
@@ -49,6 +50,7 @@ function SidebarNav({
   onNavigate: () => void
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const navigate = useNavigate()
 
   return (
     <nav aria-label={t('Основная навигация')}>
@@ -61,16 +63,17 @@ function SidebarNav({
               to={item.path}
               end={item.path === '/'}
               onClick={(event) => {
-                if (
-                  !dirty ||
-                  window.confirm(t('Есть несохранённые изменения. Покинуть страницу?'))
-                ) {
-                  onNavigate()
-
-                  return
-                }
-
                 event.preventDefault()
+
+                void (async () => {
+                  if (
+                    !dirty ||
+                    (await confirmAction(t('Есть несохранённые изменения. Покинуть страницу?')))
+                  ) {
+                    onNavigate()
+                    void navigate(item.path)
+                  }
+                })()
               }}
             >
               <item.icon size={17} strokeWidth={1.7} />

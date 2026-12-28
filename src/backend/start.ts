@@ -9,7 +9,7 @@ import { invariant } from '../main/utils/errors'
 import type { BackendConfiguration } from './configuration'
 import { headlessActions } from './headless-actions'
 import { EventStream } from './http/events'
-import { createHttpServer } from './http/server'
+import { attachHttp } from './http-runtime'
 import { initializeBackendSettings } from './initialize-settings'
 
 export async function startBackend(
@@ -50,28 +50,5 @@ export async function startBackend(
   })
   const httpConfig = config.http ?? { host: '127.0.0.1', port: 3210, allowRemote: false }
 
-  try {
-    const http = await createHttpServer(runtime.application, httpConfig, events)
-
-    try {
-      await http.server.listen({ host: httpConfig.host, port: httpConfig.port })
-    } catch (error) {
-      await http.close()
-      throw error
-    }
-
-    let shutdown: Promise<void> | undefined
-
-    return {
-      application: runtime.application,
-      shutdown: () => {
-        shutdown ??= Promise.all([http.close(), runtime.shutdown()]).then(() => {})
-
-        return shutdown
-      },
-    }
-  } catch (error) {
-    await runtime.shutdown()
-    throw error
-  }
+  return attachHttp(runtime, httpConfig, events, path.resolve(resources, '../../web'))
 }

@@ -2,6 +2,7 @@ import { Network } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
+import { api } from '../client'
 import { Notice, PageTitle } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useResource } from '../hooks/use-resource'
@@ -15,7 +16,7 @@ export function DashboardPage(): React.JSX.Element {
   const snapshot = useSnapshot()
   const history = useAppStore((s) => s.metrics)
   const logs = useAppStore((s) => s.logs)
-  const { data: network } = useResource(window.api.network.get, 5000)
+  const { data: network } = useResource(api.network.get, 5000)
   const { t } = useTranslation()
   const metric = history.at(-1)
 

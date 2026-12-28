@@ -18,7 +18,7 @@ test('production renderer, secure bridge, navigation and persisted configuration
     page.on('pageerror', (error) => errors.push(error.message))
     await expect(page.getByRole('heading', { name: /Центр управления/ })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Установить сервер', exact: true })).toBeVisible()
-    expect(await page.evaluate(() => typeof window.api.server.start)).toBe('function')
+    expect(await page.evaluate(() => typeof window.api?.server.start)).toBe('function')
     expect(await page.evaluate(() => 'require' in window)).toBe(false)
     expect(
       await instance.evaluate(({ app, BrowserWindow: browserWindow }) => {
@@ -90,7 +90,7 @@ test('starts with an installed fixture and checks it through PowerShell', async 
   try {
     const page = await instance.firstWindow()
     await expect(page.getByRole('heading', { name: /Обзор комплекса/ })).toBeVisible()
-    const result = await page.evaluate(() => window.api.server.getStatus())
+    const result = await page.evaluate(() => window.api?.server.getStatus())
     expect(result).toMatchObject({ ok: true, data: { status: 'stopped', ready: false } })
     await expect(page.getByRole('button', { name: 'Остановить', exact: true })).toBeDisabled()
     expect(await fs.readFile(fixture, 'utf8')).toBe('fixture: never executed')

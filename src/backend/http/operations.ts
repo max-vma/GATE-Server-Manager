@@ -7,7 +7,7 @@ import { type WebCommand, webCommandPolicy } from '../../shared/web-contracts'
 export interface Operation {
   id: string
   requestId: string
-  command: WebCommand
+  command: WebCommand | 'files.import' | 'files.export'
   status: 'running' | 'succeeded' | 'failed'
   cancellable: boolean
   result?: Result<unknown>
@@ -35,7 +35,7 @@ export class Operations {
 
   start(
     requestId: string,
-    command: WebCommand,
+    command: Operation['command'],
     input: unknown,
     execute: () => Promise<Result<unknown>>,
   ): Operation {
@@ -68,7 +68,9 @@ export class Operations {
       requestId,
       command,
       status: 'running',
-      cancellable: webCommandPolicy(command).cancellable,
+      cancellable: command.startsWith('files.')
+        ? false
+        : webCommandPolicy(command as WebCommand).cancellable,
     }
 
     this.requests.set(requestId, { fingerprint, operation })
@@ -114,6 +116,10 @@ export class Operations {
     invariant(entry, 'NOT_FOUND', 'Request not found.')
 
     return this.get(entry.operation.id)
+  }
+
+  assertNew(requestId: string): void {
+    invariant(!this.requests.has(requestId), 'REQUEST_CONFLICT', 'Request ID already used.')
   }
 
   active(): Operation[] {

@@ -46,10 +46,22 @@ async function validateConfiguredPaths(
   }
 
   if (config.backupDirectory) await validateDirectory(config.backupDirectory, protectedRoots)
+
+  if (config.installDirectory) {
+    await validateDirectory(config.installDirectory, protectedRoots)
+    await rejectLinks(executable(config.installDirectory))
+    invariant(
+      (await fs.readdir(config.installDirectory)).length === 0 ||
+        (await exists(executable(config.installDirectory))),
+      'INSTALL_DIRECTORY_NOT_EMPTY',
+      'Fresh installation requires an empty directory or the expected server executable.',
+    )
+  }
+
+  const installation = config.serverDirectory ?? config.installDirectory
+
   invariant(
-    !config.serverDirectory ||
-      !config.backupDirectory ||
-      !pathsOverlap(config.serverDirectory, config.backupDirectory),
+    !installation || !config.backupDirectory || !pathsOverlap(installation, config.backupDirectory),
     'NESTED_BACKUPS',
     'Installation and backup directories must be separate.',
   )
@@ -88,7 +100,7 @@ async function applyReferences(
 ): Promise<void> {
   const next = {
     ...settings.data,
-    directory: config.serverDirectory ?? settings.data.directory,
+    directory: config.serverDirectory ?? config.installDirectory ?? settings.data.directory,
     backupDirectory: config.backupDirectory ?? settings.data.backupDirectory,
   }
 
@@ -98,7 +110,7 @@ async function applyReferences(
     next.directory !== settings.data.directory ||
     next.backupDirectory !== settings.data.backupDirectory
   ) {
-    next.passwordRequired ||= Boolean(next.directory && !next.secret)
+    next.passwordRequired ||= Boolean(config.serverDirectory && !next.secret)
     await settings.commit(next)
   }
 }

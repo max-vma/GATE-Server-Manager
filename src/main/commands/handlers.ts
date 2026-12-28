@@ -10,6 +10,7 @@ import { networkInfo } from '../network'
 import { invariant } from '../utils/errors'
 import type { CommandHandlers } from './contracts'
 import type { DesktopActions } from './desktop-actions'
+import { savePreferences } from './preferences'
 import { webHandlers } from './web-handlers'
 
 const MAX_INI_BYTES = 2 * 1024 ** 2
@@ -238,17 +239,7 @@ function settingsHandlers(
       ...core.server.upnpService.snapshot,
     }),
     'settings.get': () => core.settings.preferences,
-    'settings.save': async (settings) => {
-      const previous = core.settings.preferences
-
-      desktop.validateSettings(settings, previous)
-      const result = await core.settings.saveSettings(settings)
-
-      desktop.applySettings(settings, previous)
-      core.logs.setLevel(settings.logLevel)
-
-      return result
-    },
+    'settings.save': (settings) => savePreferences(core, desktop, settings),
     'logs.export': async () => {
       const file = await desktop.saveDialog(`gate-logs-${Date.now()}.txt`, 'txt')
 
@@ -265,7 +256,7 @@ function settingsHandlers(
 export function createHandlers(core: Application, desktop: DesktopActions): CommandHandlers {
   return {
     ...appHandlers(core),
-    ...webHandlers(core),
+    ...webHandlers(core, desktop),
     ...serverHandlers(core, desktop),
     ...installationHandlers(core),
     ...configurationHandlers(core),

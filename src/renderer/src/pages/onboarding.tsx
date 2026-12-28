@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 
 import type { InstallationInfo } from '../../../shared/types'
+import { api, isWeb } from '../client'
+import { BackendPaths } from '../components/backend-paths'
 import { Notice, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useSnapshot } from '../hooks/use-snapshot'
@@ -33,8 +35,8 @@ function useOnboarding(): OnboardingState {
 
   async function select(existing: boolean): Promise<void> {
     const selection = existing
-      ? window.api.installation.detectExistingServer()
-      : window.api.installation.selectDirectory()
+      ? api.installation.detectExistingServer()
+      : api.installation.selectDirectory()
 
     try {
       const selected = await unwrap(selection)
@@ -52,7 +54,7 @@ function useOnboarding(): OnboardingState {
     setInstalling(true)
 
     try {
-      await unwrap(window.api.installation.install())
+      await unwrap(api.installation.install())
       await useAppStore.getState().load()
       setStep(3)
     } catch {
@@ -119,7 +121,7 @@ function CompleteStep({ onClose }: { onClose: () => void }): React.JSX.Element {
   const navigate = useNavigate()
 
   function start(): void {
-    void perform(() => window.api.server.start()).then(() => {
+    void perform(() => api.server.start()).then(() => {
       onClose()
       void navigate('/')
     })
@@ -166,7 +168,8 @@ export function Onboarding({ onClose }: { onClose: () => void }): React.JSX.Elem
         </Button>
       </div>
       <WizardSteps step={step} />
-      {step === 0 ? <WelcomeStep onSelect={select} /> : null}
+      {step === 0 && isWeb() ? <BackendPaths /> : null}
+      {step === 0 && !isWeb() ? <WelcomeStep onSelect={select} /> : null}
       {step === 1 ? (
         <DirectoryStep
           info={snapshot.installation}

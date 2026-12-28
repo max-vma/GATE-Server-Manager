@@ -21,13 +21,16 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:electron": "playwright test",
-    "build": "pnpm typecheck && electron-vite build && pnpm build:backend",
+    "test:web": "playwright test --config playwright.web.config.ts",
+    "build": "pnpm typecheck && electron-vite build && pnpm build:backend && pnpm build:web",
+    "build:web": "vite build --config vite.web.config.ts",
     "build:backend": "vite build --config vite.backend.config.ts",
     "backend": "node out/backend/index.js",
     "dist:win": "pnpm build && electron-builder --win nsis --x64",
     "preview": "electron-vite preview"
   },
   "dependencies": {
+    "@fastify/static": "^11.0.0",
     "@fontsource/inter": "^5.3.2",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@hookform/resolvers": "^7.0.24",

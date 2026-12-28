@@ -7,7 +7,7 @@
 - [x] Этап 2: независимый Windows backend.
 - [x] Этап 3: хранилище и миграция данных.
 - [x] Этап 4: HTTP/SSE и административный доступ.
-- [ ] Этап 5: React в браузере.
+- [x] Этап 5: React в браузере.
 - [ ] Этап 6: Windows portable/tray.
 - [ ] Этап 7: Windows-приёмка и удаление Electron.
 - [ ] Этап 8: Linux/Wine/Docker после Windows-приёмки.
@@ -57,3 +57,16 @@ SSE имеет bounded replay, heartbeat, snapshot cursor и resync.
 169 тестов в 23 файлах, lint (0 ошибок/предупреждений), typecheck/build и Electron E2E 2/2 прошли.
 format:check сохраняет исходный долг в 74 файлах; renderer-чанк — 585.99 kB.
 Работа остановлена на границе этапа 4. Браузерный React UI, файловый обмен и этап 5 не начаты.
+
+Этап 5 завершён: React собирается обычным Vite и открывается через Node backend без preload;
+добавлены вход администратора, состояние соединения, SSE/reconnect, веб-подтверждения и
+сохранение черновиков. INI/ZIP передаются через ограниченный staging, экспорт — потоком;
+одноразовые downloads привязаны к сессии, временные файлы очищаются.
+Локальный installDirectory задаёт пустую папку новой установки; произвольные пути из браузера
+не принимаются. Config/preferences имеют ревизии, пароль не выдаётся через HTTP.
+Отчёт: [docs/WEB_MIGRATION_STAGE_5.md](docs/WEB_MIGRATION_STAGE_5.md),
+запуск: [docs/WEB_UI.md](docs/WEB_UI.md).
+189 тестов в 27 файлах, lint (0 ошибок/предупреждений), typecheck/build,
+Browser E2E 1/1 и Electron E2E 2/2 прошли. Остался format-долг в 58 исходных файлах;
+главные UI-чанки — около 700 kB. Реальная игра и portable не проверены.
+Работа остановлена на границе этапа 5; этап 6 (Windows portable/tray) не начат.

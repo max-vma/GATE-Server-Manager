@@ -15,6 +15,7 @@ export function httpStatus(code: string): number {
     RATE_LIMIT: 429,
     OPERATION_LIMIT: 429,
     VALIDATION: 400,
+    TRANSFER_LIMIT: 413,
   }
 
   return codes[code] ?? 400
@@ -67,10 +68,5 @@ export function installSecurity(server: FastifyInstance, origin: string): void {
     void reply
       .code(status)
       .send({ ok: false, error: { code, message: 'Request rejected.', details: '' } })
-  })
-  server.setNotFoundHandler((_request, reply) => {
-    void reply
-      .code(404)
-      .send({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found.', details: '' } })
   })
 }

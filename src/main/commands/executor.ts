@@ -70,4 +70,21 @@ export class CommandExecutor {
   close(): void {
     this.closing = true
   }
+
+  async fileTask<T>(name: string, action: () => Promise<T>, stopped = true): Promise<Result<T>> {
+    try {
+      invariant(!this.closing, 'BACKEND_STOPPING', 'Manager is shutting down.')
+      const data = await this.runtime.lock.run(name, async () => {
+        if (stopped) {
+          await this.runtime.ensureStopped()
+        }
+
+        return action()
+      })
+
+      return { ok: true, data }
+    } catch (error) {
+      return this.failure(name, error)
+    }
+  }
 }

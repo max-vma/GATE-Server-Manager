@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { inputs, type Outputs } from './contracts'
-import { type ServerConfig, serverConfigSchema } from './schemas'
+import { type ServerConfig, serverConfigSchema, settingsSchema } from './schemas'
 import type { Snapshot } from './types'
 
 export interface PublicConfig extends Omit<ServerConfig, 'password'> {
@@ -35,6 +35,13 @@ export const webInputs = {
   'web.snapshot': z.undefined(),
   'web.configuration.get': z.undefined(),
   'web.configuration.save': publicConfigSchema,
+  'web.configuration.apply': z
+    .object({
+      config: publicConfigSchema,
+      password: passwordChangeSchema,
+      revision: z.string().length(64).optional(),
+    })
+    .strict(),
   'web.password.change': passwordChangeSchema,
   'web.server.stop': z.object({ confirmed: z.literal(true) }).strict(),
   'web.server.restart': z.object({ confirmed: z.literal(true) }).strict(),
@@ -68,9 +75,13 @@ export const webInputs = {
   'network.get': inputs['network.get'],
   'settings.get': inputs['settings.get'],
   'settings.save': inputs['settings.save'],
+  'web.settings.save': z
+    .object({ settings: settingsSchema, revision: z.string().length(64).optional() })
+    .strict(),
 } as const
 
 export interface WebOnlyOutputs {
+  'web.settings.save': Outputs['settings.save']
   'web.server.stop': void
   'web.server.restart': void
   'web.server.forceStop': void
@@ -80,6 +91,7 @@ export interface WebOnlyOutputs {
   'web.snapshot': PublicSnapshot
   'web.configuration.get': PublicConfig
   'web.configuration.save': PublicConfig
+  'web.configuration.apply': PublicConfig
   'web.password.change': PublicConfig
 }
 

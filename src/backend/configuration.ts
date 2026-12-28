@@ -16,6 +16,7 @@ export const backendConfigurationSchema = z
     dataDirectory: absoluteDirectory,
     migrateFrom: absoluteDirectory.optional(),
     serverDirectory: absoluteDirectory.optional(),
+    installDirectory: absoluteDirectory.optional(),
     backupDirectory: absoluteDirectory.optional(),
     http: z
       .object({
@@ -42,6 +43,10 @@ export const backendConfigurationSchema = z
       .optional(),
   })
   .strict()
+  .refine(
+    (config) => !config.serverDirectory || !config.installDirectory,
+    'Use serverDirectory or installDirectory, not both.',
+  )
 
 export type BackendConfiguration = z.infer<typeof backendConfigurationSchema>
 export type HttpConfiguration = NonNullable<BackendConfiguration['http']>
