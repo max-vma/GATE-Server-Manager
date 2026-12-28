@@ -19,11 +19,16 @@ export class SandboxFileService {
   async get(): Promise<SandboxDocument> {
     const doc = await readIni(this.file)
 
-    return { ...doc, values: readSection(doc.source, 'SandboxSettings') }
+    return { ...doc, values: readSection(doc.source, 'SandboxSettings'), world: this.world() }
   }
 
   async save(input: SandboxSave): Promise<SandboxDocument> {
     this.requireStopped()
+    invariant(
+      !input.world || input.world === this.world(),
+      'EXTERNAL_CHANGE',
+      'The active world changed. Reload before saving.',
+    )
     const values = validateSandbox(input.values)
     const doc = await this.get()
 

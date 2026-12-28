@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 
 import type { SandboxOption } from '../../../shared/sandbox'
 import { isServerActive, type SandboxDocument, type Snapshot } from '../../../shared/types'
+import { api } from '../client'
 import { Empty, Notice } from '../components/common'
 import { useDirty } from '../hooks/use-dirty'
 import { useResource } from '../hooks/use-resource'
@@ -19,7 +20,7 @@ async function persistSandbox(
   reload: () => Promise<void>,
 ): Promise<boolean> {
   try {
-    await unwrap(window.api.sandbox.save({ revision: data.revision, values: changes }))
+    await unwrap(api.sandbox.save({ revision: data.revision, world: data.world, values: changes }))
     await reload()
 
     return true
@@ -51,7 +52,7 @@ interface SandboxEditorModel {
 }
 
 function useSandboxEditor(): SandboxEditorModel {
-  const { data, loading, reload } = useResource(window.api.sandbox.get)
+  const { data, loading, reload } = useResource(api.sandbox.get)
   const { t } = useTranslation()
   const snapshot = useSnapshot()
   const [search, setSearch] = useState('')

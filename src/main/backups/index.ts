@@ -177,7 +177,7 @@ export class BackupService {
   private async prune(): Promise<void> {
     const copies = await this.list()
 
-    for (const copy of copies.slice(this.settings.data.settings.backupRetention))
+    for (const copy of copies.slice(this.settings.preferences.backupRetention))
       await this.delete(copy.id)
   }
 }

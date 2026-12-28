@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import type { LogLine } from '../../../shared/types'
+import { api } from '../client'
 import { Empty, PageTitle } from '../components/common'
 import { Button } from '../components/ui/button'
 import { perform, useAppStore } from '../stores/app'
@@ -39,7 +40,7 @@ function ConsoleHeader({
           <Button
             variant="secondary"
             onClick={() => {
-              void perform(() => window.api.logs.export(), false)
+              void perform(() => api.logs.export(), false)
             }}
           >
             <Download size={15} />

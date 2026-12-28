@@ -1,63 +1,31 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 
-import CRC32 from 'crc-32'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { abiotic } from '../src/main/games/abiotic-factor/adapter'
-import { extractArchive } from '../src/main/services/archives'
-import { BackupService } from '../src/main/services/backups'
-import { atomicWrite, exists } from '../src/main/services/filesystem'
-import { readIni, saveIni } from '../src/main/services/ini'
-import { migrateSettings, type SecretStorage, SettingsService } from '../src/main/services/settings'
-import { WorldsService } from '../src/main/services/worlds'
+import { saved, worlds as worldsPath } from '../src/main/abiotic'
+import { BackupService } from '../src/main/backups'
+import { extractArchive } from '../src/main/infra/archives'
+import { atomicWrite, exists } from '../src/main/infra/filesystem'
+import { readIni, saveIni } from '../src/main/infra/ini'
+import { migrateSettings, SettingsService } from '../src/main/settings'
+import { WorldsService } from '../src/main/worlds'
 import { defaultServerConfig } from '../src/shared/schemas'
+import { archiveFixture } from './fixtures/archive'
+import { testSecrets as secrets } from './fixtures/storage'
+import { temporaryDirectory } from './fixtures/temporary-directory'
 
 let temp: string
-const secrets: SecretStorage = {
-  isAvailable: async () => true,
-  encrypt: async (s) => Buffer.from(`test-only:${s}`),
-  decrypt: async (b) => b.toString().slice(10),
-}
 beforeEach(async () => {
-  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gate-tests-'))
+  temp = await temporaryDirectory('gate-tests-')
 })
 afterEach(async () => {
   await fs.rm(temp, { recursive: true, force: true })
 })
-function archiveFixture(name: string, content: string, mode = 0x8000, wrongCrc = false): Buffer {
-  const filename = Buffer.from(name)
-  const data = Buffer.from(content)
-  const crc = (CRC32.buf(data) >>> 0) + (wrongCrc ? 1 : 0)
-  const header = Buffer.alloc(30)
-  header.writeUInt32LE(0x04034b50)
-  header.writeUInt16LE(20, 4)
-  header.writeUInt32LE(crc >>> 0, 14)
-  header.writeUInt32LE(data.length, 18)
-  header.writeUInt32LE(data.length, 22)
-  header.writeUInt16LE(filename.length, 26)
-  const central = Buffer.alloc(46)
-  central.writeUInt32LE(0x02014b50)
-  central.writeUInt16LE(0x0314, 4)
-  central.writeUInt16LE(20, 6)
-  central.writeUInt32LE(crc >>> 0, 16)
-  central.writeUInt32LE(data.length, 20)
-  central.writeUInt32LE(data.length, 24)
-  central.writeUInt16LE(filename.length, 28)
-  central.writeUInt32LE((mode << 16) >>> 0, 38)
-  const end = Buffer.alloc(22)
-  end.writeUInt32LE(0x06054b50)
-  end.writeUInt16LE(1, 8)
-  end.writeUInt16LE(1, 10)
-  end.writeUInt32LE(46 + filename.length, 12)
-  end.writeUInt32LE(30 + filename.length + data.length, 16)
-  return Buffer.concat([header, filename, data, central, filename, end])
-}
 describe('persistent configuration', () => {
   it('migrates old schema, rejects future schema, never writes plaintext passwords', async () => {
-    expect(migrateSettings({ schemaVersion: 0, settings: {}, config: {} }).schemaVersion).toBe(1)
+    expect(migrateSettings({ schemaVersion: 0, settings: {}, config: {} }).schemaVersion).toBe(2)
     expect(() => migrateSettings({ schemaVersion: 100, settings: {}, config: {} })).toThrow()
     const settings = new SettingsService(temp, secrets)
     await settings.saveConfig({ ...defaultServerConfig, password: 'my-local-secret' })
@@ -69,7 +37,7 @@ describe('persistent configuration', () => {
     const unavailable = new SettingsService(temp, { ...secrets, isAvailable: async () => false })
     await expect(
       unavailable.saveConfig({ ...defaultServerConfig, password: 'secret' }),
-    ).rejects.toThrow('safeStorage')
+    ).rejects.toMatchObject({ code: 'SECRET_UNAVAILABLE' })
   })
   it('preserves corrupt settings and recovers last valid backup', async () => {
     const settings = new SettingsService(temp, secrets)
@@ -87,7 +55,9 @@ describe('persistent configuration', () => {
     await atomicWrite(file, '[SandboxSettings]\nX=1')
     const original = await readIni(file)
     await fs.writeFile(file, '[SandboxSettings]\nX=2')
-    await expect(saveIni(file, original.revision, 'changed')).rejects.toThrow('изменён')
+    await expect(saveIni(file, original.revision, 'changed')).rejects.toMatchObject({
+      code: 'EXTERNAL_CHANGE',
+    })
     const changed = await readIni(file)
     await saveIni(file, changed.revision, '[SandboxSettings]\nX=3')
     const backup = (await fs.readdir(path.dirname(file))).find((name) => name.endsWith('.bak'))!
@@ -109,7 +79,9 @@ describe('streaming ZIP validation', () => {
     await fs.writeFile(file, archiveFixture('link.sav', 'outside', 0xa000))
     await expect(extractArchive(file, path.join(temp, 'link'))).rejects.toThrow()
     await fs.writeFile(file, archiveFixture('good.sav', 'save-data'))
-    await expect(extractArchive(file, path.join(temp, 'size'), 2)).rejects.toThrow('превышает')
+    await expect(extractArchive(file, path.join(temp, 'size'), 2)).rejects.toMatchObject({
+      code: 'ARCHIVE_LIMIT',
+    })
     await fs.writeFile(file, archiveFixture('good.sav', 'save-data', 0x8000, true))
     await expect(extractArchive(file, path.join(temp, 'crc'))).rejects.toThrow('CRC')
   })
@@ -129,9 +101,9 @@ describe('backup and worlds transactions', () => {
     const root = path.join(temp, 'Сервер с пробелами')
     const settings = new SettingsService(path.join(temp, 'prefs'), secrets)
     await settings.commit({ ...settings.data, directory: root })
-    const save = path.join(abiotic.worlds(root), 'Cascade', 'World.sav')
+    const save = path.join(worldsPath(root), 'Cascade', 'World.sav')
     await atomicWrite(save, 'original-world-data')
-    await atomicWrite(path.join(abiotic.saved(root), 'Config', 'Unknown.ini'), '; preserve')
+    await atomicWrite(path.join(saved(root), 'Config', 'Unknown.ini'), '; preserve')
     const backups = new BackupService(settings, '0.1.0', () => {})
     const backup = await backups.create('manual')
     expect(backup.size).toBe(Buffer.byteLength('original-world-data; preserve'))
@@ -150,7 +122,7 @@ describe('backup and worlds transactions', () => {
     const root = path.join(temp, 'server')
     const settings = new SettingsService(path.join(temp, 'prefs'), secrets)
     await settings.commit({ ...settings.data, directory: root })
-    const save = path.join(abiotic.worlds(root), 'Cascade', 'World.sav')
+    const save = path.join(worldsPath(root), 'Cascade', 'World.sav')
     await atomicWrite(save, 'valuable')
     const backups = new BackupService(settings, '0.1.0', () => {})
     const id = randomUUID()
@@ -161,7 +133,7 @@ describe('backup and worlds transactions', () => {
   })
   it('exports, imports and copies a world; prevents active deletion and traversal', async () => {
     const root = path.join(temp, 'server')
-    await atomicWrite(path.join(abiotic.worlds(root), 'Cascade', 'World.sav'), 'saved-world')
+    await atomicWrite(path.join(worldsPath(root), 'Cascade', 'World.sav'), 'saved-world')
     const worlds = new WorldsService(
       () => root,
       () => 'Cascade',
@@ -174,7 +146,7 @@ describe('backup and worlds transactions', () => {
     await worlds.import(archive)
     await worlds.copy('Cascade')
     expect((await worlds.list()).length).toBe(3)
-    await expect(worlds.delete('Cascade')).rejects.toThrow('другой активный мир')
+    await expect(worlds.delete('Cascade')).rejects.toMatchObject({ code: 'ACTIVE_WORLD' })
     expect(() => worlds.resolve('../server')).toThrow()
   })
 })

@@ -1,4 +1,4 @@
-import { FolderOpen, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -6,6 +6,9 @@ import { toast } from 'sonner'
 import type { Settings } from '../../../shared/schemas'
 import { settingsSchema } from '../../../shared/schemas'
 import type { AppInfo } from '../../../shared/types'
+import { api } from '../client'
+import { saveSettings } from '../client/browser-api'
+import { BackendPaths } from '../components/backend-paths'
 import { Notice, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { Switch } from '../components/ui/switch'
@@ -66,6 +69,7 @@ function SettingsHeader({
 
 function BehaviorPanel({ draft, onChange }: SettingsPanelProps): React.JSX.Element {
   const { t } = useTranslation()
+  const desktop = useSnapshot().app.capabilities?.desktop !== false
 
   return (
     <Panel title={t('Поведение приложения')}>
@@ -82,7 +86,11 @@ function BehaviorPanel({ draft, onChange }: SettingsPanelProps): React.JSX.Eleme
           <option value="en">English</option>
         </select>
       </div>
-      {TOGGLES.map(([key, label]) => (
+      {TOGGLES.filter(
+        ([key]) =>
+          desktop ||
+          !['launchAtLogin', 'startServerOnLaunch', 'closeToTray', 'notifications'].includes(key),
+      ).map(([key, label]) => (
         <div className="preference-row" key={key}>
           <label htmlFor={key}>{t(label)}</label>
           <Switch
@@ -132,7 +140,7 @@ function LimitsPanel({ draft, onChange }: SettingsPanelProps): React.JSX.Element
   )
 }
 
-function StoragePanel({ app, dirty }: { app: AppInfo; dirty: boolean }): React.JSX.Element {
+function StoragePanel({ app }: { app: AppInfo }): React.JSX.Element {
   const { t } = useTranslation()
 
   return (
@@ -141,16 +149,7 @@ function StoragePanel({ app, dirty }: { app: AppInfo; dirty: boolean }): React.J
         <span>{t('Директория резервных копий')}</span>
         <code className="path-text">{app.backupDirectory}</code>
       </label>
-      <Button
-        variant="secondary"
-        disabled={dirty}
-        onClick={() => {
-          void perform(() => window.api.backups.selectDirectory())
-        }}
-      >
-        <FolderOpen size={15} />
-        {t('Выбрать папку')}
-      </Button>
+      {app.capabilities?.desktop === false ? <BackendPaths /> : null}
       <label className="field storage-info">
         <span>USER DATA</span>
         <code className="path-text">{app.userData}</code>
@@ -164,10 +163,15 @@ function StoragePanel({ app, dirty }: { app: AppInfo; dirty: boolean }): React.J
       <Button
         variant="ghost"
         onClick={() => {
-          void perform(() => window.api.app.openLogs(), false)
+          void perform(() => api.app.openLogs(), false)
         }}
       >
-        {t('Открыть журнал приложения')} ↗
+        {t(
+          app.capabilities?.desktop === false
+            ? 'Скачать журнал приложения'
+            : 'Открыть журнал приложения',
+        )}{' '}
+        ↗
       </Button>
     </Panel>
   )
@@ -175,10 +179,23 @@ function StoragePanel({ app, dirty }: { app: AppInfo; dirty: boolean }): React.J
 
 export function SettingsPage(): React.JSX.Element {
   const snapshot = useSnapshot()
-  const [draft, setDraft] = useState<Settings>(snapshot.settings)
+  const [editing, setEditing] = useState<{
+    base: Settings
+    draft: Settings
+    revision?: string
+  } | null>(null)
   const [saving, setSaving] = useState(false)
   const { t, i18n } = useTranslation()
-  const dirty = JSON.stringify(draft) !== JSON.stringify(snapshot.settings)
+  const dirty = editing !== null && JSON.stringify(editing.draft) !== JSON.stringify(editing.base)
+  const draft = dirty ? editing.draft : snapshot.settings
+
+  function setDraft(next: Settings): void {
+    setEditing({
+      base: dirty ? editing.base : snapshot.settings,
+      draft: next,
+      revision: dirty ? editing.revision : snapshot.app.settingsRevision,
+    })
+  }
 
   useDirty(dirty)
 
@@ -194,7 +211,8 @@ export function SettingsPage(): React.JSX.Element {
     setSaving(true)
 
     try {
-      await unwrap(window.api.settings.save(parsed.data))
+      await unwrap(saveSettings(parsed.data, editing?.revision))
+      setEditing(null)
       await i18n.changeLanguage(draft.language)
       await useAppStore.getState().load()
       toast.success(t('Изменения сохранены'))
@@ -211,7 +229,7 @@ export function SettingsPage(): React.JSX.Element {
       <BehaviorPanel draft={draft} onChange={setDraft} />
       <div className="two-columns">
         <LimitsPanel draft={draft} onChange={setDraft} />
-        <StoragePanel app={snapshot.app} dirty={dirty} />
+        <StoragePanel app={snapshot.app} />
       </div>
       <Notice>
         {t(

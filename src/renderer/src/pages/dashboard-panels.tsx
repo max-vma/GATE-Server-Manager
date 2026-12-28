@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 
 import type { LogLine, Metrics, Snapshot } from '../../../shared/types'
+import { api } from '../client'
 import { Metric, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useResource } from '../hooks/use-resource'
@@ -92,7 +93,7 @@ function ServerLogPanel({ logs }: { logs: LogLine[] }): React.JSX.Element {
 }
 
 function LatestBackupPanel(): React.JSX.Element {
-  const { data: backups } = useResource(window.api.backups.list)
+  const { data: backups } = useResource(api.backups.list)
   const { t } = useTranslation()
   const latest = backups?.[0]
 

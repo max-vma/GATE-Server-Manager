@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { isServerActive, type NetworkInfo, type Snapshot } from '../../../shared/types'
+import { api } from '../client'
 import { Status } from '../components/common'
 import { Button } from '../components/ui/button'
 import { Tooltip } from '../components/ui/tooltip'
@@ -24,7 +25,7 @@ function ServerControls(): React.JSX.Element {
           !snapshot.installation.installed || active || busy > 0 || snapshot.progress.active
         }
         onClick={() => {
-          void perform(() => window.api.server.start())
+          void perform(() => api.server.start())
         }}
       >
         <Play size={15} fill="currentColor" />
@@ -39,7 +40,7 @@ function ServerControls(): React.JSX.Element {
           variant="secondary"
           disabled={!active || busy > 0 || snapshot.server.status === 'stopping'}
           onClick={() => {
-            void perform(() => window.api.server.stop(), false)
+            void perform(() => api.server.stop(), false)
           }}
         >
           <Square size={14} />
@@ -53,7 +54,7 @@ function ServerControls(): React.JSX.Element {
           aria-label={t('Перезапустить')}
           disabled
           onClick={() => {
-            void perform(() => window.api.server.restart(), false)
+            void perform(() => api.server.restart(), false)
           }}
         >
           <RotateCw size={16} />

@@ -1,47 +1,24 @@
-import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { z } from 'zod'
-
 import { type ServerConfig, serverConfigSchema } from '../../shared/server'
-import { type Settings, settingsSchema } from '../../shared/settings'
-import { atomicWrite, exists } from '../infra/filesystem'
+import type { Settings } from '../../shared/settings'
+import type { WebInput } from '../../shared/web-contracts'
 import { AppError } from '../utils/errors'
+import { SettingsRepository } from './repository'
+import { defaultStoredData, splitSettings, storageSchema, type StoredData } from './schema'
 
-const storageSchema = z.object({
-  schemaVersion: z.literal(1),
-  settings: settingsSchema,
-  config: serverConfigSchema,
-  encryptedPassword: z.string().default(''),
-  directory: z.string().nullable().default(null),
-  backupDirectory: z.string().nullable().default(null),
-  updatedAt: z.string().nullable().default(null),
-})
+export type { StoredData } from './schema'
+export { migrateSettings } from './schema'
 
-export type StoredData = z.infer<typeof storageSchema>
 export interface SecretStorage {
+  readonly id: string
   isAvailable(): Promise<boolean>
   encrypt(value: string): Promise<Buffer>
   decrypt(value: Buffer): Promise<string>
 }
 
-export function migrateSettings(raw: unknown): StoredData {
-  if (
-    typeof raw === 'object' &&
-    raw !== null &&
-    'schemaVersion' in raw &&
-    raw.schemaVersion === 0
-  ) {
-    return storageSchema.parse({ ...raw, schemaVersion: 1 })
-  }
-
-  return storageSchema.parse(raw)
-}
-
 export class SettingsService {
-  data: StoredData = storageSchema.parse({ schemaVersion: 1, settings: {}, config: {} })
-
-  recovered = false
+  data: StoredData = defaultStoredData()
 
   private available = false
 
@@ -49,41 +26,45 @@ export class SettingsService {
 
   private secretError = false
 
-  private file: string
+  private repository: SettingsRepository
 
   constructor(
     public root: string,
     private secrets: SecretStorage,
   ) {
-    this.file = path.join(root, 'settings.json')
+    this.repository = new SettingsRepository(root)
+  }
+
+  get recovered(): boolean {
+    return this.repository.recovered
+  }
+
+  get preferences(): Settings {
+    return { ...this.data.backend, ...this.data.ui }
   }
 
   async load(): Promise<void> {
+    const previouslyProtected = this.data.passwordRequired || Boolean(this.data.secret)
+
+    this.password = ''
+    this.secretError = false
     this.available = await this.secrets.isAvailable()
-    if (!(await exists(this.file))) return
+    this.data = await this.repository.load()
+    if (previouslyProtected && !this.data.secret) this.data.passwordRequired = true
+    this.secretError = this.data.passwordRequired
+    const secret = this.data.secret
+
+    if (!secret) return
 
     try {
-      this.data = migrateSettings(JSON.parse(await fs.readFile(this.file, 'utf8')))
+      if (!this.available || secret.provider !== this.secrets.id) throw new Error('unavailable')
+      const password = await this.secrets.decrypt(Buffer.from(secret.ciphertext, 'base64'))
+
+      if (!password) throw new Error('empty protected password')
+      this.password = serverConfigSchema.parse({ ...this.data.config, password }).password
+      this.secretError = false
     } catch {
-      this.recovered = true
-      await fs.copyFile(this.file, `${this.file}.corrupt-${Date.now()}`)
-
-      try {
-        this.data = migrateSettings(JSON.parse(await fs.readFile(`${this.file}.bak`, 'utf8')))
-      } catch {
-        /* Preserved corrupt file; safe defaults remain in memory. */
-      }
-    }
-
-    if (this.data.encryptedPassword) {
-      try {
-        if (!this.available) throw new Error('unavailable')
-        this.password = await this.secrets.decrypt(
-          Buffer.from(this.data.encryptedPassword, 'base64'),
-        )
-      } catch {
-        this.secretError = true
-      }
+      this.secretError = true
     }
   }
 
@@ -92,15 +73,19 @@ export class SettingsService {
   }
 
   get secretLocked(): boolean {
-    return this.secretError
+    return (
+      this.secretError ||
+      ((this.data.passwordRequired || this.data.secret !== null) && !this.password)
+    )
   }
 
   getConfig(forLaunch = false): ServerConfig {
-    if (this.secretError && forLaunch)
+    if (this.secretLocked && forLaunch) {
       throw new AppError(
         'SECRET_LOCKED',
-        'Failed to decrypt password in current Windows account. Set a new password in server settings.',
+        'Stored password is unavailable. Enter a new password before starting the server.',
       )
+    }
 
     return { ...this.data.config, password: this.password }
   }
@@ -108,33 +93,64 @@ export class SettingsService {
   async commit(next: StoredData): Promise<void> {
     const validated = storageSchema.parse(next)
 
-    // Never serialize a plaintext secret, including migration inputs.
-    validated.config.password = ''
-    if ((await exists(this.file)) && !this.recovered)
-      await fs.copyFile(this.file, `${this.file}.bak`)
-    await atomicWrite(this.file, JSON.stringify(validated, null, 2))
+    await this.repository.save(validated)
     this.data = validated
+  }
+
+  async changePassword(password: string): Promise<void> {
+    await this.writeConfig({ ...this.data.config, password })
+  }
+
+  async applyPublicConfig(input: WebInput<'web.configuration.apply'>): Promise<void> {
+    if (input.password.action === 'keep') {
+      await this.commit({ ...this.data, config: { ...input.config, password: '' } })
+
+      return
+    }
+
+    const password = input.password.action === 'replace' ? input.password.value : ''
+
+    await this.writeConfig({ ...input.config, password })
   }
 
   async saveConfig(config: ServerConfig): Promise<ServerConfig> {
     const parsed = serverConfigSchema.parse(config)
 
-    if (this.secretError && !parsed.password)
+    if (this.secretLocked && !parsed.password) {
       throw new AppError(
         'SECRET_LOCKED',
         'Stored password unavailable. Enter a new password to replace it.',
       )
+    }
+
+    return this.writeConfig(parsed)
+  }
+
+  private async writeConfig(config: ServerConfig): Promise<ServerConfig> {
+    const parsed = serverConfigSchema.parse(config)
+
     this.available = await this.secrets.isAvailable()
-    if (parsed.password && !this.secure)
+
+    if (parsed.password && !this.available) {
       throw new AppError(
         'SECRET_UNAVAILABLE',
-        'Windows safeStorage unavailable. Password will not be stored in plaintext.',
+        'Secret storage unavailable. Password will not be stored in plaintext.',
       )
-    const encryptedPassword = parsed.password
-      ? (await this.secrets.encrypt(parsed.password)).toString('base64')
-      : ''
+    }
 
-    await this.commit({ ...this.data, config: { ...parsed, password: '' }, encryptedPassword })
+    const secret = parsed.password
+      ? {
+          provider: this.secrets.id,
+          ciphertext: (await this.secrets.encrypt(parsed.password)).toString('base64'),
+        }
+      : null
+
+    await this.commit({
+      ...this.data,
+      config: { ...parsed, password: '' },
+      secret,
+      passwordRequired: Boolean(parsed.password),
+    })
     this.password = parsed.password
     this.secretError = false
 
@@ -142,9 +158,9 @@ export class SettingsService {
   }
 
   async saveSettings(settings: Settings): Promise<Settings> {
-    await this.commit({ ...this.data, settings })
+    await this.commit({ ...this.data, ...splitSettings(settings) })
 
-    return this.data.settings
+    return this.preferences
   }
 
   get backupRoot(): string {

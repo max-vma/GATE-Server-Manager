@@ -8,20 +8,20 @@ import type { LogService } from '../logging'
 import { UPnPService } from '../network/upnp'
 import type { ProcessDriver, ProcessIdentity } from '../process-driver'
 import type { SettingsService } from '../settings'
-import { AppError, errorMessage, invariant } from '../utils/errors'
+import { AppError, invariant } from '../utils/errors'
 import {
   exitOutcome,
   GRACEFUL_UNCONFIRMED_MESSAGE,
   launchConfigOf,
   matchProcess,
   readyState,
-  restartDelay,
   sameProcess,
   SPAWN_GRACE_MS,
   startFailureState,
   STOPPED_STATE,
 } from './policy'
 import { recoverProcess } from './recovery'
+import { RestartScheduler } from './restart-scheduler'
 
 export class ServerProcessService {
   readonly upnpService = new UPnPService()
@@ -40,9 +40,11 @@ export class ServerProcessService {
 
   private record: string
 
-  private restartTimer?: ReturnType<typeof setTimeout>
+  private restartScheduler: RestartScheduler
 
   restartAction?: () => Promise<void>
+
+  private lifetime = new AbortController()
 
   constructor(
     private settings: SettingsService,
@@ -51,6 +53,14 @@ export class ServerProcessService {
     private emit: (state: ServerState) => void,
   ) {
     this.record = path.join(settings.root, 'process.json')
+    this.restartScheduler = new RestartScheduler({
+      settings,
+      logs,
+      active: () => this.active,
+      state: () => this.state,
+      setState: (state) => this.setState(state),
+      action: () => this.restartAction?.(),
+    })
   }
 
   get active(): boolean {
@@ -93,7 +103,11 @@ export class ServerProcessService {
   }
 
   async initialize(): Promise<void> {
-    this.clearRestartTimer()
+    this.restartScheduler.clear()
+    this.identity = undefined
+    this.launchedPid = undefined
+    this.stopping = false
+    this.setState({ ready: false, pid: undefined, startedAt: undefined, launchConfig: undefined })
     const root = this.settings.data.directory
 
     if (!root || !(await exists(executable(root)))) {
@@ -114,7 +128,8 @@ export class ServerProcessService {
           launchConfig: recovered.launchConfig,
           message: 'Process recovered; awaiting Query response.',
         })
-        if (recovered.launchConfig) this.upnpService.start(recovered.launchConfig)
+        if (recovered.launchConfig && !this.lifetime.signal.aborted)
+          this.upnpService.start(recovered.launchConfig)
 
         return
       }
@@ -136,6 +151,7 @@ export class ServerProcessService {
   }
 
   async start(automatic = false): Promise<void> {
+    this.lifetime.signal.throwIfAborted()
     this.requireStopped()
     invariant(
       await exists(executable(this.root)),
@@ -163,8 +179,9 @@ export class ServerProcessService {
       this.logs.secrets = [...new Set([...this.logs.secrets, config.password])]
       this.launchedAt = Date.now()
       this.stopping = false
-      this.launchedPid = await this.driver.launch(this.root, config)
-      this.logs.tail(path.join(logsPath(this.root), 'Logs'))
+      this.lifetime.signal.throwIfAborted()
+      this.launchedPid = await this.driver.launch(this.root, config, this.lifetime.signal)
+      this.logs.tail(logsPath(this.root))
       this.logs.add('Server process started. Awaiting Query confirmation.', 'app', 'SYSTEM')
       this.setState({
         pid: this.launchedPid,
@@ -172,7 +189,7 @@ export class ServerProcessService {
         launchConfig: launchConfigOf(config),
         message: 'Process started; readiness not yet confirmed.',
       })
-      this.upnpService.start(config)
+      if (!this.lifetime.signal.aborted) this.upnpService.start(config)
     } catch (error) {
       this.setState(startFailureState(previous))
       throw error
@@ -222,11 +239,12 @@ export class ServerProcessService {
     await fs.rm(this.record, { force: true })
     this.setState(exit.state)
     this.logs.add(exit.text, 'app', exit.level)
-    if (!manual) this.scheduleRestart()
+    if (!manual && this.restartAction && !this.lifetime.signal.aborted)
+      this.restartScheduler.schedule()
   }
 
   markReady(ready: boolean): void {
-    if (!this.identity || this.stopping) return
+    if (!this.identity || this.stopping || this.lifetime.signal.aborted) return
     this.setState(readyState(ready))
   }
 
@@ -234,13 +252,8 @@ export class ServerProcessService {
     return Promise.reject(new AppError('GRACEFUL_UNCONFIRMED', GRACEFUL_UNCONFIRMED_MESSAGE))
   }
 
-  async restart(): Promise<void> {
-    if (this.active) await this.stop()
-    else await this.start()
-  }
-
   async forceStop(): Promise<void> {
-    this.clearRestartTimer()
+    this.restartScheduler.clear()
     invariant(
       this.identity,
       'IDENTITY_UNCONFIRMED',
@@ -265,43 +278,9 @@ export class ServerProcessService {
     }
   }
 
-  private clearRestartTimer(): void {
-    if (!this.restartTimer) return
-    clearTimeout(this.restartTimer)
-    this.restartTimer = undefined
-  }
-
-  private scheduleRestart(): void {
-    const prefs = this.settings.data.settings
-    const action = this.restartAction
-
-    if (!prefs.autoRestart || !action) return
-    const delay = restartDelay(this.state.restartAttempt, prefs.restartAttempts)
-
-    if (delay === null) {
-      this.logs.add('Automatic restart limit reached.', 'app', 'WARNING')
-
-      return
-    }
-
-    this.setState({ restartAttempt: this.state.restartAttempt + 1 })
-    this.logs.add(
-      `Restarting in ${delay / 1000}s. Attempt ${this.state.restartAttempt}.`,
-      'app',
-      'SYSTEM',
-    )
-    this.restartTimer = setTimeout(() => {
-      this.restartTimer = undefined
-      if (!this.settings.data.settings.autoRestart || this.active) return
-      void action().catch((error: unknown) => {
-        this.logs.add(errorMessage(error, String(error)), 'app', 'ERROR')
-        this.scheduleRestart()
-      })
-    }, delay)
-  }
-
   dispose(): void {
+    this.lifetime.abort(new AppError('BACKEND_STOPPING', 'Manager is shutting down.'))
     this.upnpService.dispose()
-    this.clearRestartTimer()
+    this.restartScheduler.clear()
   }
 }

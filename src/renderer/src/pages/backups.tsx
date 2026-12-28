@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { Settings } from '../../../shared/schemas'
 import { type BackupInfo, isServerActive } from '../../../shared/types'
+import { api } from '../client'
 import { Empty, Loading, Notice, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useResource } from '../hooks/use-resource'
@@ -50,7 +51,7 @@ function BackupsHeader({
           <Button
             disabled={blocked || !directory}
             onClick={() => {
-              void perform(() => window.api.backups.create()).then(() => reload())
+              void perform(() => api.backups.create()).then(() => reload())
             }}
           >
             <Plus size={16} />
@@ -185,7 +186,7 @@ function BackupRow({
             size="sm"
             disabled={blocked || !directory}
             onClick={() => {
-              void perform(() => window.api.backups.restore(backup.id)).then(() => reload())
+              void perform(() => api.backups.restore(backup.id)).then(() => reload())
             }}
           >
             <RotateCcw size={14} />
@@ -197,7 +198,7 @@ function BackupRow({
             aria-label={t('Экспорт')}
             disabled={busy}
             onClick={() => {
-              void perform(() => window.api.backups.export(backup.id), false)
+              void perform(() => api.backups.export(backup.id), false)
             }}
           >
             <Download size={15} />
@@ -208,7 +209,7 @@ function BackupRow({
             aria-label={t('Удалить')}
             disabled={busy}
             onClick={() => {
-              void perform(() => window.api.backups.delete(backup.id)).then(() => reload())
+              void perform(() => api.backups.delete(backup.id)).then(() => reload())
             }}
           >
             <Trash2 size={15} />
@@ -220,7 +221,7 @@ function BackupRow({
 }
 
 export function BackupsPage(): React.JSX.Element {
-  const { data, loading, reload } = useResource(window.api.backups.list)
+  const { data, loading, reload } = useResource(api.backups.list)
   const snapshot = useSnapshot()
   const busy = useAppStore((s) => s.busy)
   const { t } = useTranslation()

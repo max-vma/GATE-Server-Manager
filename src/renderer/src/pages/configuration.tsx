@@ -4,16 +4,21 @@ import { useEffect, useState } from 'react'
 import { type FieldErrors, useForm, type UseFormRegister, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import type { z } from 'zod'
+import { z } from 'zod'
 
-import { defaultServerConfig, type ServerConfig, serverConfigSchema } from '../../../shared/schemas'
+import { defaultServerConfig, serverConfigSchema } from '../../../shared/schemas'
+import { saveConfig } from '../client/browser-api'
 import { Notice, PageTitle, Panel } from '../components/common'
 import { Button } from '../components/ui/button'
 import { useDirty } from '../hooks/use-dirty'
 import { useSnapshot } from '../hooks/use-snapshot'
 import { unwrap, useAppStore } from '../stores/app'
+import { PasswordStatus } from './password-status'
 
-type ConfigInput = z.input<typeof serverConfigSchema>
+const configFormSchema = serverConfigSchema.safeExtend({ revision: z.string().optional() })
+
+type ConfigInput = z.input<typeof configFormSchema>
+type ConfigOutput = z.output<typeof configFormSchema>
 
 const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
 
@@ -143,22 +148,24 @@ function useConfigForm(onSaved?: () => void) {
   const { register, handleSubmit, formState, reset, setValue, control } = useForm<
     ConfigInput,
     unknown,
-    ServerConfig
+    ConfigOutput
   >({
-    resolver: zodResolver(serverConfigSchema),
-    defaultValues: snapshot.config,
+    resolver: zodResolver(configFormSchema),
+    defaultValues: { ...snapshot.config, revision: snapshot.app.configurationRevision },
   })
   const config = useWatch({ control })
 
   useDirty(formState.isDirty)
 
   useEffect(() => {
-    reset(snapshot.config)
-  }, [snapshot.config, reset])
+    if (!formState.isDirty) {
+      reset({ ...snapshot.config, revision: snapshot.app.configurationRevision })
+    }
+  }, [snapshot.config, snapshot.app.configurationRevision, reset, formState.isDirty])
 
-  const submit = handleSubmit(async (values) => {
+  const submit = handleSubmit(async ({ revision, ...values }) => {
     try {
-      const saved = await unwrap(window.api.configuration.save(values))
+      const saved = await unwrap(saveConfig(values, revision))
 
       reset(saved)
       await useAppStore.getState().load()
@@ -174,7 +181,10 @@ function useConfigForm(onSaved?: () => void) {
   }
 
   function resetDefaults(): void {
-    reset(defaultServerConfig, { keepDefaultValues: true })
+    reset(
+      { ...defaultServerConfig, revision: formState.defaultValues?.revision },
+      { keepDefaultValues: true },
+    )
   }
 
   return {
@@ -214,6 +224,7 @@ export function ConfigForm({ onSaved }: { onSaved?: () => void }): React.JSX.Ele
         error={form.errors.password?.message}
         onGenerate={form.generatePassword}
       />
+      <PasswordStatus disabled={form.isDirty || form.isSubmitting} />
       <label className="check-field">
         <input type="checkbox" {...form.register('lanOnly')} />
         {t('Только локальная сеть')}

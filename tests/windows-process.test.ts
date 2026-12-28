@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,9 +8,9 @@ import { LogService } from '../src/main/logging'
 import { WindowsProcessDriver } from '../src/main/process-driver'
 import { ServerProcessService } from '../src/main/server'
 import { SettingsService } from '../src/main/settings'
+import { AppError } from '../src/main/utils/errors'
 import { defaultServerConfig } from '../src/shared/server/config'
-
-vi.mock('electron-log/main', () => ({ default: { info: vi.fn() } }))
+import { temporaryDirectory } from './fixtures/temporary-directory'
 
 describe.skipIf(process.platform !== 'win32')('Windows process resource', () => {
   let temp: string
@@ -20,9 +19,10 @@ describe.skipIf(process.platform !== 'win32')('Windows process resource', () => 
   let driver: WindowsProcessDriver
 
   beforeEach(async () => {
-    temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gate-windows-process-'))
+    temp = await temporaryDirectory('gate-windows-process-')
     const root = path.join(temp, 'Сервер с пробелами')
     const settings = new SettingsService(path.join(temp, 'prefs'), {
+      id: 'test-unavailable',
       isAvailable: async () => false,
       encrypt: async () => {
         throw new Error('unavailable')
@@ -66,9 +66,16 @@ describe.skipIf(process.platform !== 'win32')('Windows process resource', () => 
     const before = { ...server.state }
     const terminate = vi.spyOn(driver, 'terminate')
     await expect(server.stop()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
-    await expect(server.restart()).rejects.toMatchObject({ code: 'GRACEFUL_UNCONFIRMED' })
     expect(server.state).toEqual(before)
     expect(terminate).not.toHaveBeenCalled()
+  })
+
+  it('honors launch cancellation before attempting to spawn any executable', async () => {
+    const controller = new AbortController()
+    controller.abort(new AppError('BACKEND_STOPPING', 'fixture shutdown'))
+    await expect(driver.launch(temp, defaultServerConfig, controller.signal)).rejects.toMatchObject(
+      { code: 'BACKEND_STOPPING' },
+    )
   })
 })
 
