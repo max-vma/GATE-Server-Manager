@@ -49,3 +49,10 @@ Sandbox: файл `SandboxSettings.ini` в директории мира, сек
 - Используется [nat-upnp](https://github.com/indutny/node-nat-upnp) (`getMappings`, `portMapping`, `portUnmapping`, `externalIp`). Исходники установленной версии `node_modules/nat-upnp/lib/nat-upnp/client.js` подтверждают UDP-протокол, описание, TTL в секундах и признак `local` (совпадение адреса внутреннего хоста с обнаруженным адресом устройства). NAT-PMP библиотека не поддерживает; в интерфейсе его не обещаем.
 - Пробрасываются только игровой `port` и `queryPort` из конфигурации Abiotic Factor (основание — подтверждённые launch-параметры выше); `LANOnly` не пробрасывается. Аренда ограничена 120 с, продление каждые 60 с при работе приложения, удаление — только после проверки принадлежности правила. При выходе приложения без остановки сервера аренда истекает без продления.
 - Ответ UPnP подтверждает принятие правила роутером, но не входящее соединение через интернет, корректность Windows Firewall, публичность IPv4 или отсутствие CG-NAT. Реальный роутер/сервер не использовались; автоматические тесты работают с имитацией роутера.
+
+## Windows DPAPI — 2026-12-27
+
+- Microsoft [.NET ProtectedData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata?view=windowsdesktop-9.0) описывает штатную Windows-only оболочку DPAPI в `System.Security.dll`.
+- Microsoft [DataProtectionScope](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope?view=windowsdesktop-9.0) описывает `CurrentUser` и предупреждение о более широком доступе `LocalMachine`.
+- GATE использует `ProtectedData` с `CurrentUser`, не собственную криптографию и не отдельный ключ рядом с settings. Это подтверждает выбранный API, но не совместимость с другой учётной записью, Windows-службой, переносом профиля или чистой Windows: они не испытывались. При недоступном секрете требуется повторный ввод пароля; это не утверждение об универсальной невозможности DPAPI.
+- Реализация и границы совместимости: спецификация configuration-storage и `src/adapters/windows/secret-storage.ts`; [матрица приёмки](TESTING.md).
