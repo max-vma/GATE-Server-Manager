@@ -14,14 +14,12 @@ namespace Gate.Launcher
         private readonly Process process;
         private readonly string token;
         private readonly ManualResetEvent ready = new ManualResetEvent(false);
-        private readonly ManualResetEvent configured = new ManualResetEvent(false);
         private readonly object inputLock = new object();
         private StreamWriter input;
         private volatile bool verified;
         private volatile bool stopping;
         internal string Origin { get; private set; }
         internal string DataDirectory { get; private set; }
-        internal bool AdminConfigured { get; private set; }
         internal bool HasExited { get { return process.HasExited; } }
         internal int ExitCode { get { return process.ExitCode; } }
 
@@ -74,7 +72,7 @@ namespace Gate.Launcher
                 }
             }
             catch (Exception) { }
-            finally { ready.Set(); configured.Set(); }
+            finally { ready.Set(); }
         }
 
         private void DrainErrors()
@@ -89,14 +87,7 @@ namespace Gate.Launcher
             var message = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(line);
             if ((string)message["token"] != token)
                 throw new InvalidDataException("Invalid backend identity.");
-            if (verified)
-            {
-                if ((string)message["type"] != "admin-configured")
-                    throw new InvalidDataException("Unexpected backend response.");
-                if ((bool)message["ok"]) AdminConfigured = true;
-                configured.Set();
-                return;
-            }
+            if (verified) throw new InvalidDataException("Unexpected backend response.");
             if ((string)message["type"] != "ready") throw new InvalidDataException("Missing backend identity.");
             string origin = (string)message["origin"];
             Uri uri = new Uri(origin);
@@ -120,21 +111,12 @@ namespace Gate.Launcher
             }
             Origin = origin;
             DataDirectory = (string)message["dataDirectory"];
-            AdminConfigured = (bool)message["adminConfigured"];
             verified = true;
             ready.Set();
         }
 
         internal bool WaitUntilReady(int milliseconds) { return ready.WaitOne(milliseconds) && verified && !process.HasExited; }
         internal bool WaitForExit(int milliseconds) { return process.WaitForExit(milliseconds); }
-
-        internal bool SetupAdmin(string password)
-        {
-            if (!verified || stopping || AdminConfigured) return false;
-            configured.Reset();
-            SendMessage(new { type = "setup-admin", token = token, password = password });
-            return configured.WaitOne(10000) && AdminConfigured && !process.HasExited;
-        }
 
         internal void RequestShutdown()
         {

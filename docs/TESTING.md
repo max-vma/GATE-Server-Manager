@@ -28,7 +28,7 @@ Node в PATH, кириллицу/пробелы и drain; отсутствие N
 | Сценарий                                                                                | Основные тесты в `tests/`                                                                                                                           |
 | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Setup/login/logout, Host/Origin/CSRF/instance, лимиты                                   | `http-api.test.ts`, `browser/app.spec.ts`                                                                                                           |
-| Native first-admin setup и shutdown во время записи                                     | `native-admin.test.ts`, `launcher-channel.test.ts`, `backend-entry.test.ts`                                                                         |
+| Web first-admin setup, запрет setup через launcher и shutdown                           | `http-api.test.ts`, `launcher-channel.test.ts`, `backend-entry.test.ts`                                                                             |
 | Remember после restart, отзыв/expiry/origin/admin binding, повреждённые записи и ссылки | `remembered-devices.test.ts`, `http-api.test.ts`, Browser E2E                                                                                       |
 | Секреты не выдаются в HTTP/логах, DPAPI, несовместимый provider                         | `logging.test.ts`, `dpapi.test.ts`, `settings-v2.test.ts`, HTTP/Browser E2E                                                                         |
 | Backup/restore и предварительная копия                                                  | `storage.test.ts`, `backend-runtime.test.ts`, Browser E2E                                                                                           |
@@ -61,7 +61,7 @@ portable smoke прошёл дважды. Это исторические рез
 На отдельной чистой Windows x64 без установленного Node, обычным пользователем:
 
 - [ ] Распаковать ZIP, запустить GATE.exe; убедиться в отсутствии консоли Node.
-- [ ] Проверить форму первого пароля: создание, несовпадение/отмена, Unicode,
+- [ ] Проверить веб-форму первого пароля: создание, Unicode,
       повторное открытие без замены администратора; вход и опциональное запоминание.
 - [ ] Проверить default browser, повторный запуск, меню состояния и открытие logs.
 - [ ] Завершить только тестовый backend при работающем трее: stopped/error без auto-restart;
@@ -73,8 +73,8 @@ portable smoke прошёл дважды. Это исторические рез
 
 Реальные установка/update/validate через SteamCMD, запуск/Query/логи, создание мира,
 Sandbox и backup/restore на копиях настоящих saves требуют отдельного согласования.
-HTTPS proxy/WAN и медленные uploads также не приняты. Ни health, ни Query не доказывают
-сохранение мира или доступность игры из интернета. Windows-релиз пока не объявлен готовым.
+Медленные uploads также не приняты. Ни health, ни Query не доказывают сохранение мира или
+доступность игры из интернета. Windows-релиз пока не объявлен готовым.
 
 ## Проверки чистки документации
 
@@ -148,5 +148,61 @@ PowerShell 5.1: системная ANSI-кодировка искажала ки
 Он собран до добавления итоговых строк этого отчёта; ZIP smoke подтверждает именно этот
 проверенный артефакт, но архив не пересобирался после финального редактирования TESTING.
 Использованы временные fixtures; OpenSpec и `.agents` в ZIP отсутствуют. Чистая Windows,
-tray/autostart, upgrade/rollback, реальная игра/depot/saves и proxy/WAN остаются вне этой
+tray/autostart, upgrade/rollback и реальная игра/depot/saves остаются вне этой
 автоматической приёмки. Этапы 7/8 и готовность Windows-релиза не закрыты.
+
+## Linux/Docker work (2026-12-29)
+
+Проверки выполнены в Windows workspace с временными каталогами тестов на `D:\gate-test-tmp`.
+Это подтверждает Windows-side typecheck/lint/tests/build, но не заменяет Linux runtime.
+
+| Проверка                                    | Результат                                                                                                                                           |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                 | Успешно, 0 ошибок и предупреждений                                                                                                                  |
+| `pnpm typecheck`                            | Успешно                                                                                                                                             |
+| Vitest полный suite                         | 255 passed, 2 skipped; два Linux-only filesystem permission/symlink теста пропущены на Windows                                                      |
+| `pnpm build`                                | Успешно; backend и web собраны, обычное предупреждение о крупном web chunk (>500 kB)                                                                |
+| Prettier затронутых исходников/docs/Compose | Успешно; Dockerfile исключён из Prettier CLI из-за отсутствия parser                                                                                |
+| `docker compose ... config`                 | Проверяется для LAN HTTP Compose-конфигурации                                                                                                       |
+| Clean Docker image build                    | Чистая сборка до упрощения Compose прошла; повторная сборка после изменений дошла до export, но BuildKit завершился с snapshot `input/output error` |
+| Linux secret owner/mode и Wine Query smoke  | Не выполнены в Linux runtime; игра/depot не запускались                                                                                             |
+
+Поэтому OpenSpec задачи 2.1 и 4.3–4.5 остаются открытыми: Linux secret-file assertions требуют
+отдельной проверки владельца/режима на реальном Linux volume, а backup-инструкции и полный
+Query readiness smoke-test ещё не приняты. Ни один реальный игровой depot или сервер в этой
+проверке не загружался/не запускался.
+
+## Закрытие docker-server (2026-12-30)
+
+По решению пользователя изменение архивируется с незавершёнными пунктами 2.1 и 4.3–4.5;
+их отметки сохраняются открытыми. Пять delta-спецификаций перенесены в основные specs.
+Новый прогон в Windows workspace:
+
+- `openspec validate --specs`: 11 passed, 0 failed; предупреждение о длине требования сетевой конфигурации.
+- `pnpm lint`: успешно, 0 ошибок и 0 предупреждений.
+- `pnpm test`: 254 passed, 2 skipped, 36 файлов.
+- `pnpm build`: успешно, включая `pnpm typecheck`; предупреждение web chunk 700.21 kB.
+
+Linux/WSL, реальная игра/Query и Windows portable в этом прогоне не проверялись.
+Архивация не подтверждает прохождение оставшихся проверок.
+
+## Единая веб-настройка пароля (2026-12-30)
+
+Удалены Windows-форма первого пароля и команда setup-admin приватного launcher-канала.
+Первый пароль создаётся через HTTP/web на обеих платформах; запоминание устройства сохранено.
+Тест built entry проверяет веб-настройку после launcher handshake, native smoke — отсутствие
+автоматически созданного admin.json, channel tests — отказ прежней команды setup-admin.
+
+- `pnpm lint`: успешно, 0 ошибок и предупреждений.
+- `pnpm build`: успешно, включая typecheck; прежнее предупреждение web chunk 700.21 kB.
+- `pnpm test`: два прогона с timeout 20 s теста лимита remembered devices;
+  в каждом 249 passed, 1 failed, 2 skipped. Этот файл отдельно: 4/4 passed.
+- `pnpm test --maxWorkers=2`: 250 passed, 2 skipped, 35 файлов; Linux-only проверки пропущены.
+- `pnpm test:web`: 7/7, включая первый пароль и remembered login после restart/logout.
+- `openspec validate --specs`: 11 passed; прежнее предупреждение о длинном сетевом требовании.
+- `pnpm dist:portable`: сборка backend/web успешна, упаковка остановлена на offline deploy:
+  в локальном pnpm store отсутствует tarball react-remove-scroll@2.7.2. Новый ZIP не собран,
+  portable ZIP smoke не выполнен. Компиляция C# и native launcher smoke прошли в Vitest.
+
+Проверки выполнены на Windows с временными fixtures; ручное открытие браузера из tray,
+Linux runtime и реальная игра в этом прогоне не проверялись.

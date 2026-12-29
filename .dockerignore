@@ -1,0 +1,13 @@
+.git
+.github
+.agents
+node_modules
+out
+build
+dist
+windows
+coverage
+playwright-report
+test-results
+.env
+.env.*

@@ -1,6 +1,7 @@
 import type { ServerConfig } from '../../shared/server/config'
 import type { LogLine, ServerState } from '../../shared/types'
 import type { ProcessIdentity } from '../process-driver'
+import { normalizePath } from '../utils/paths'
 
 export const RESTART_BASE_MS = 5000
 export const RESTART_MAX_MS = 120000
@@ -35,11 +36,15 @@ export function startFailureState(previous: ServerState['status']): Partial<Serv
   }
 }
 
-export function sameProcess(a: ProcessIdentity, b: ProcessIdentity): boolean {
+export function sameProcess(
+  a: ProcessIdentity,
+  b: ProcessIdentity,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
   return (
     a.pid === b.pid &&
     a.created === b.created &&
-    a.executable.toLowerCase() === b.executable.toLowerCase()
+    normalizePath(a.executable, platform) === normalizePath(b.executable, platform)
   )
 }
 
@@ -72,7 +77,7 @@ export function matchProcess(
     !current &&
     !identity &&
     candidates.length === 1 &&
-    Date.parse(candidates[0].created) >= launchedAt - CREATION_SKEW_MS
+    Date.parse(candidates[0].created.split('#', 1)[0]) >= launchedAt - CREATION_SKEW_MS
   ) {
     return candidates[0]
   }

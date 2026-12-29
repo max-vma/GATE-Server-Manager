@@ -10,7 +10,6 @@ import { type AuthContext, registerAuth } from './auth-routes'
 import { AuthStore } from './auth-store'
 import { registerCommands } from './command-routes'
 import type { EventStream } from './events'
-import { nativeAdmin } from './native-admin'
 import { RememberedDevices } from './remembered-devices'
 import { installSecurity } from './security'
 import { Sessions } from './sessions'
@@ -24,19 +23,19 @@ export async function createHttpServer(
   webDirectory?: string,
 ) {
   const server = createServer()
-  const origin = config.publicOrigin ?? `http://127.0.0.1:${config.port}`
+  const origin = `http://127.0.0.1:${config.port}`
   const store = new AuthStore(core.settings.root)
 
   await store.initialize()
   const auth = {
     store,
     sessions: new Sessions(),
-    origin,
+    port: config.port,
     instance: randomUUID(),
-    devices: new RememberedDevices(core.settings.root, origin, () => store.identity),
+    devices: new RememberedDevices(core.settings.root, () => store.identity),
   }
 
-  installSecurity(server, origin)
+  installSecurity(server, config.port)
   registerAuth(server, auth)
   const operations = registerCommands(server, core, auth, events)
   const transfers = await registerTransfers(server, { core, auth, operations })
@@ -59,20 +58,15 @@ export async function createHttpServer(
 
   server.get('/health', () => ({ service: 'gate-backend', ready: true, instance: auth.instance }))
   registerEvents(server, auth, events)
-  const native = nativeAdmin(store, config)
 
   return {
     server,
     origin,
     instance: auth.instance,
-    adminConfigured: native.configured,
-    setupAdmin: native.setup,
     close: async () => {
-      const setupDrain = native.close()
-
       events.close()
       transfers.stop()
-      await server.close().finally(() => setupDrain)
+      await server.close()
       await operations.drain()
       await transfers.close()
     },

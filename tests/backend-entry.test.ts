@@ -135,17 +135,21 @@ describe.skipIf(process.platform !== 'win32')(
         origin: string
         dataDirectory: string
       }
-      expect(message).toMatchObject({ type: 'ready', token, dataDirectory, adminConfigured: false })
+      expect(message).toMatchObject({ type: 'ready', token, dataDirectory })
+      expect(await fs.readdir(dataDirectory)).not.toContain('admin.json')
       const health = await fetch(`${message.origin}/health`)
       expect(await health.json()).toEqual({
         service: 'gate-backend',
         ready: true,
         instance: message.instance,
       })
-      const password = 'native-entry-пароль'
-      first.child.stdin!.write(`${JSON.stringify({ type: 'setup-admin', token, password })}\n`)
-      await vi.waitFor(() => expect(first.output()).toContain('"type":"admin-configured"'))
-      expect(first.output()).toContain('"ok":true')
+      const password = 'web-entry-пароль'
+      const setup = await fetch(`${message.origin}/api/auth/setup`, {
+        method: 'POST',
+        headers: { Origin: message.origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      })
+      expect(setup.status).toBe(200)
       expect(first.output()).not.toContain(password)
       const login = await fetch(`${message.origin}/api/auth/login`, {
         method: 'POST',

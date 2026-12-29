@@ -46,18 +46,12 @@ beforeEach(async () => {
   await core.server.initialize()
   const web = path.join(root, 'web')
   await atomicWrite(path.join(web, 'index.html'), '<!doctype html><title>fixture web</title>')
-  http = await createHttpServer(
-    core,
-    { host: '127.0.0.1', port: 3210, allowRemote: false },
-    new EventStream(),
-    web,
-  )
-  const token = await fs.readFile(path.join(core.settings.root, 'admin-setup-token'), 'utf8')
+  http = await createHttpServer(core, { host: '127.0.0.1', port: 3210 }, new EventStream(), web)
   const setup = await http.server.inject({
     method: 'POST',
     url: '/api/auth/setup',
     headers: { host: '127.0.0.1:3210', origin },
-    payload: { token, password: 'transfer-admin-fixture' },
+    payload: { password: 'transfer-admin-fixture' },
   })
   const session = setup.json<{ csrf: string }>()
   headers = {

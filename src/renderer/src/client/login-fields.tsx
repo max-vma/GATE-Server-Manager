@@ -7,22 +7,6 @@ export function LoginFields({ model }: { model: ReturnType<typeof useLogin> }): 
 
   return (
     <>
-      {!model.configured ? (
-        <label className="field">
-          <span>{t('Локальный токен настройки')}</span>
-          <input
-            value={model.token}
-            onChange={(event) => model.setToken(event.target.value)}
-            autoComplete="off"
-            required
-          />
-          <small>
-            {t(
-              'Прочитайте admin-setup-token в каталоге данных backend. Не передавайте токен в URL.',
-            )}
-          </small>
-        </label>
-      ) : null}
       <label className="field">
         <span>{t('Пароль администратора')}</span>
         <input

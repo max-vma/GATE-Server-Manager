@@ -22,24 +22,8 @@ export const backendConfigurationSchema = z
       .object({
         host: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),
         port: z.number().int().min(1024).max(65535).default(3210),
-        allowRemote: z.boolean().default(false),
-        publicOrigin: z
-          .string()
-          .url()
-          .refine((value) => {
-            const url = new URL(value)
-
-            return (
-              url.protocol === 'https:' && url.origin === value && !url.username && !url.password
-            )
-          })
-          .optional(),
       })
       .strict()
-      .refine(
-        (http) => http.host === '127.0.0.1' || (http.allowRemote && http.publicOrigin),
-        'Remote access requires explicit consent and an HTTPS public origin.',
-      )
       .optional(),
   })
   .strict()
@@ -51,6 +35,32 @@ export const backendConfigurationSchema = z
 export type BackendConfiguration = z.infer<typeof backendConfigurationSchema>
 export type HttpConfiguration = NonNullable<BackendConfiguration['http']>
 
+function parseConfiguration(input: unknown): BackendConfiguration {
+  const environmentHttp = {
+    host: process.env.GATE_HTTP_HOST,
+    port: process.env.GATE_HTTP_PORT ? Number(process.env.GATE_HTTP_PORT) : undefined,
+  }
+  const hasEnvironmentHttp = Object.values(environmentHttp).some((value) => value !== undefined)
+
+  if (!hasEnvironmentHttp || !input || typeof input !== 'object') {
+    return backendConfigurationSchema.parse(input)
+  }
+
+  const record = input as Record<string, unknown>
+  const currentHttp =
+    record.http && typeof record.http === 'object' ? (record.http as Record<string, unknown>) : {}
+
+  return backendConfigurationSchema.parse({
+    ...record,
+    http: {
+      ...currentHttp,
+      ...Object.fromEntries(
+        Object.entries(environmentHttp).filter(([, value]) => value !== undefined),
+      ),
+    },
+  })
+}
+
 export async function readBackendConfiguration(
   args: string[],
   base?: string,
@@ -61,7 +71,7 @@ export async function readBackendConfiguration(
     await rejectLinks(file)
     if (await exists(file)) return readBackendConfiguration(['--config', file])
 
-    return backendConfigurationSchema.parse({ dataDirectory: path.join(base, 'data') })
+    return parseConfiguration({ dataDirectory: path.join(base, 'data') })
   }
 
   invariant(
@@ -78,5 +88,5 @@ export async function readBackendConfiguration(
     'Backend configuration is too large.',
   )
 
-  return backendConfigurationSchema.parse(JSON.parse(await fs.readFile(file, 'utf8')))
+  return parseConfiguration(JSON.parse(await fs.readFile(file, 'utf8')))
 }

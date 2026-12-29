@@ -83,13 +83,19 @@ export class HttpClient {
     }
   }
 
-  async login(password: string, token?: string, remember = false): Promise<void> {
-    this.session = await this.request<Session>(`/api/auth/${token ? 'setup' : 'login'}`, {
+  async login(password: string, remember = false): Promise<void> {
+    const setup = !useConnection.getState().configured
+
+    this.session = await this.request<Session>(`/api/auth/${setup ? 'setup' : 'login'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(token ? { password, token, remember } : { password, remember }),
+      body: JSON.stringify({ password, remember }),
     })
-    useConnection.setState({ authenticated: true, configured: true, status: 'connected' })
+    useConnection.setState({
+      authenticated: true,
+      configured: true,
+      status: 'connected',
+    })
   }
 
   async command<K extends WebCommand>(

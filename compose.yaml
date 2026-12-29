@@ -1,0 +1,27 @@
+name: gateservermanager
+
+services:
+  gate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gate-server-manager:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 90s
+    environment:
+      GATE_HTTP_HOST: 0.0.0.0
+      GATE_HTTP_PORT: '3210'
+    ports:
+      - '${GATE_BIND_ADDRESS:-0.0.0.0}:3210:3210/tcp'
+      - '${GAME_BIND_ADDRESS:-0.0.0.0}:7777:7777/udp'
+      - '${GAME_BIND_ADDRESS:-0.0.0.0}:27015:27015/udp'
+    volumes:
+      - gate_data:/data
+      - gate_game:/game
+      - gate_backups:/backups
+
+volumes:
+  gate_data:
+  gate_game:
+  gate_backups:

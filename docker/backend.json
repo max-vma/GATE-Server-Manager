@@ -1,0 +1,9 @@
+{
+  "dataDirectory": "/data",
+  "installDirectory": "/game/server",
+  "backupDirectory": "/backups",
+  "http": {
+    "host": "0.0.0.0",
+    "port": 3210
+  }
+}

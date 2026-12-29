@@ -7,7 +7,8 @@ portable/tray — в [Windows guide](PORTABLE_WINDOWS.md), матрица фак
 
 ## Запуск из исходников
 
-Нужны Windows x64, Node.js 24+ и pnpm. Основные команды проекта:
+Для исходного Windows backend нужны Windows x64, Node.js 24+ и pnpm. Linux runtime собирается
+отдельной Docker Compose-поставкой; см. [Linux Docker guide](DOCKER_LINUX.md).
 
 ```powershell
 pnpm build
@@ -58,19 +59,21 @@ pnpm backend --config "D:\GATE\backend.json"
 ```text
 src/shared/           типы и схемы контрактов
 src/main/             ядро, команды, игра, настройки, backup, мониторинг
-src/adapters/windows/ Windows-интеграции, включая DPAPI
+src/adapters/          платформенные интеграции: Windows и Linux
 src/backend/          HTTP host, auth, staging, launcher channel и shutdown
 src/renderer/         браузерный React UI и typed client
 windows/              native C# launcher и tray
 ```
 
 Зависимости направлены к ядру: shared не зависит от host/UI; backend связывает ядро и
-Windows adapters; браузер работает через явный typed HTTP API. Старые имена каталогов
+выбранные платформенные adapters; браузер работает через явный typed HTTP API. Windows
+использует named-pipe guard, Linux — локальный lock с heartbeat и stale-lock recovery.
+Сравнение путей сохраняет Windows case-insensitivity и Linux case-sensitivity. Старые имена каталогов
 `src/main` и `src/renderer` не означают Electron. Shell, произвольные команды и произвольные
 пути от renderer не принимаются. Детали владения поведением описаны в проверках кода и
 тестах; этот раздел не задаёт вторую архитектурную спецификацию.
 
-## HTTP и reverse proxy: справочные примеры
+## HTTP и локальная настройка
 
 Backend по умолчанию слушает `127.0.0.1:3210`; если порт занят, он не присоединяется к
 чужому сервису. Быстро проверить только готовность backend можно так:
@@ -86,25 +89,10 @@ snapshot. Не помещайте credentials или токены в URL/ком�
 Маршруты и точные ограничения принадлежат основному контракту `openspec/specs/http-api`;
 путь намеренно приведён текстом, поскольку OpenSpec не входит в portable ZIP.
 
-Удалённый HTTPS доступ — отдельная настройка оператора. Пример локального backend за proxy:
-
-```json
-{
-  "dataDirectory": "D:/GATE-data",
-  "http": {
-    "host": "127.0.0.1",
-    "port": 3210,
-    "allowRemote": true,
-    "publicOrigin": "https://gate.example"
-  }
-}
-```
-
-Настройте TLS на reverse proxy, сохраните точные Host/Origin публичного origin и выключите
-buffering для SSE. Не публикуйте TCP-порт Node напрямую, не отключайте TLS validation и не
-пишите cookies, пароли, тела запросов или токены в proxy access logs. Параметр `allowRemote`
-не включает TLS в Node. Firewall/router и proxy приложение автоматически не настраивает.
-Удалённый proxy/WAN требует отдельной приёмки; успешный локальный запрос её не заменяет.
+Backend по умолчанию доступен только на localhost. Linux/Docker LAN-поставка отдельно
+публикует HTTP-порт в локальную сеть; этот вариант не шифрует пароль или сессии. Не
+пробрасывайте порт панели на WAN. Host/Origin, CSRF, CSP и парольная авторизация остаются
+обязательными. Настройка первого администратора доступна только пока пароль ещё не задан.
 
 ## Диагностика Windows secret
 
@@ -120,6 +108,19 @@ Backend использует фиксированный PowerShell helper, `shel
 сохраните нейтральный код ошибки и журнал менеджера без секретов. Не заменяйте locked secret
 пустым паролем. Источники Microsoft и границы испытаний находятся в
 [RESEARCH](RESEARCH.md); end-user шаги переноса — в [PORTABLE_UPGRADE](PORTABLE_UPGRADE.md).
+
+## Linux secret и резервное копирование
+
+Linux provider сохраняет ciphertext в Settings v2, а ключ — отдельным скрытым файлом
+`.gate-secret-key` в `dataDirectory`. Backend создаёт его только при первом сохранении
+игрового пароля через UI; на Linux файл принадлежит UID контейнера и имеет права `0600`.
+Не редактируйте и не копируйте key-файл отдельно. Пользователь с root или Docker admin на
+хосте остаётся внутри границы доверия и может прочитать persistent volume.
+
+При переносе или восстановлении настроек вместе с зашифрованным паролем требуется полный
+backup data volume, включающий `settings.json` и `.gate-secret-key`; архивы миров сами по
+себе ключ не содержат. Если ключ потерян, старый пароль становится недоступен: задайте его
+повторно через UI. Windows DPAPI ciphertext автоматически в Linux не переносится.
 
 ## Проверки и ограничения
 

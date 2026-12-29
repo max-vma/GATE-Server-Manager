@@ -15,6 +15,7 @@ import { networkInfo } from './network'
 import { ServerProcessService } from './server'
 import { SettingsService } from './settings'
 import { SteamCmdService } from './steamcmd'
+import type { SteamInstallationService } from './steamcmd/service'
 import { errorMessage, invariant } from './utils/errors'
 import { OperationLock } from './utils/lock'
 import { WorldsService } from './worlds'
@@ -31,7 +32,7 @@ export class Application {
 
   logs: LogService
 
-  steam: SteamCmdService
+  steam: SteamInstallationService
 
   server: ServerProcessService
 
@@ -60,7 +61,10 @@ export class Application {
 
     this.settings = new SettingsService(dataDirectory, secrets)
     this.logs = logger
-    this.steam = new SteamCmdService(dependencies.steamDirectory, this.logs, (progress) =>
+    const steamFactory = dependencies.steamFactory ?? ((directory, logs, send) =>
+      new SteamCmdService(directory, logs, send))
+
+    this.steam = steamFactory(dependencies.steamDirectory, this.logs, (progress) =>
       emit('progress', progress),
     )
     this.inspector = new InstallationInspector(this.settings, this.steam.directory)
@@ -199,6 +203,7 @@ export class Application {
       secureStorage: this.settings.secure,
       secretLocked: this.settings.secretLocked,
       settingsRecovered: this.settings.recovered,
+      insecureRemoteHttp: this.dependencies.insecureRemoteHttp,
       platform: process.platform,
     }
   }

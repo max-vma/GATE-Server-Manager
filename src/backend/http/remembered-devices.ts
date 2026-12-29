@@ -35,13 +35,12 @@ export class RememberedDevices {
 
   constructor(
     directory: string,
-    private origin: string,
     private credentials: () => string,
   ) {
     this.directory = path.join(directory, 'remembered-devices')
   }
 
-  async create(): Promise<{ token: string; id: string }> {
+  async create(origin: string): Promise<{ token: string; id: string }> {
     await rejectLinks(this.directory)
     await fs.mkdir(this.directory, { recursive: true })
     const files = await fs.readdir(this.directory)
@@ -56,7 +55,7 @@ export class RememberedDevices {
 
       const record = await this.read(file.slice(0, 64))
 
-      if (record && !this.matches(record)) {
+      if (record && !this.isValid(record)) {
         await fs.unlink(path.join(this.directory, file))
       } else {
         count++
@@ -72,7 +71,7 @@ export class RememberedDevices {
       JSON.stringify({
         version: 1,
         expires: Date.now() + REMEMBER_SECONDS * 1000,
-        origin: this.origin,
+        origin,
         credentials: this.credentials(),
       }),
       { flag: 'wx', mode: 0o600 },
@@ -81,7 +80,7 @@ export class RememberedDevices {
     return { token, id }
   }
 
-  async verify(token: string | undefined): Promise<string | undefined> {
+  async verify(token: string | undefined, origin: string): Promise<string | undefined> {
     if (!token || !tokenPattern.test(token)) {
       return undefined
     }
@@ -90,7 +89,9 @@ export class RememberedDevices {
     const revision = this.revision
     const record = await this.read(id)
 
-    return revision === this.revision && record && this.matches(record) ? id : undefined
+    return revision === this.revision && record && this.isValid(record) && record.origin === origin
+      ? id
+      : undefined
   }
 
   async remove(token: string | undefined): Promise<string | undefined> {
@@ -119,12 +120,8 @@ export class RememberedDevices {
     }
   }
 
-  private matches(record: z.infer<typeof deviceSchema>): boolean {
-    return (
-      record.expires > Date.now() &&
-      record.origin === this.origin &&
-      record.credentials === this.credentials()
-    )
+  private isValid(record: z.infer<typeof deviceSchema>): boolean {
+    return record.expires > Date.now() && record.credentials === this.credentials()
   }
 
   private async read(id: string): Promise<z.infer<typeof deviceSchema> | undefined> {

@@ -41,13 +41,12 @@ beforeEach(async () => {
     desktop: silentDesktop,
   })
   await core.settings.load()
-  http = await createHttpServer(core, { host: '127.0.0.1', port: 3210, allowRemote: false }, events)
-  const token = await fs.readFile(path.join(temp, 'admin-setup-token'), 'utf8')
+  http = await createHttpServer(core, { host: '127.0.0.1', port: 3210 }, events)
   const response = await http.server.inject({
     method: 'POST',
     url: '/api/auth/setup',
     headers: { host: '127.0.0.1:3210', origin },
-    payload: { token, password },
+    payload: { password },
   })
   expect(response.statusCode).toBe(200)
   cookie = String(response.headers['set-cookie']).split(';')[0]
@@ -91,15 +90,13 @@ async function rememberLogin() {
   return { response, cookies: responseCookies(response) }
 }
 
-async function restartHttp(publicOrigin?: string) {
+async function restartHttp() {
   await http.close()
   http = await createHttpServer(
     core,
     {
       host: '127.0.0.1',
       port: 3210,
-      allowRemote: false,
-      publicOrigin,
     },
     events,
   )
@@ -237,12 +234,12 @@ describe('authenticated HTTP transport over real application commands', () => {
 
   it('binds persistent login to the exact origin and administrator credentials', async () => {
     const { cookies } = await rememberLogin()
-    await restartHttp('https://gate.example')
+    await restartHttp()
     expect(
       (
         await http.server.inject({
           url: '/api/auth/session',
-          headers: { host: 'gate.example', cookie: cookies },
+          headers: { host: '192.168.1.20:3210', cookie: cookies },
         })
       ).statusCode,
     ).toBe(401)
@@ -251,11 +248,7 @@ describe('authenticated HTTP transport over real application commands', () => {
       path.join(temp, 'admin.json'),
       JSON.stringify({ version: 1, salt: 'a'.repeat(32), hash: 'b'.repeat(128) }),
     )
-    http = await createHttpServer(
-      core,
-      { host: '127.0.0.1', port: 3210, allowRemote: false },
-      events,
-    )
+    http = await createHttpServer(core, { host: '127.0.0.1', port: 3210 }, events)
     expect(
       (
         await http.server.inject({
@@ -283,45 +276,31 @@ describe('authenticated HTTP transport over real application commands', () => {
     expect(await fs.readFile(path.join(directory, file), 'utf8')).toBe('{broken')
   })
 
-  it('creates the first admin through the private capability without relaxing the HTTP token requirement', async () => {
+  it('creates the first admin over HTTP with a password only', async () => {
     await http.close()
     await fs.unlink(path.join(temp, 'admin.json'))
-    http = await createHttpServer(
-      core,
-      { host: '127.0.0.1', port: 3210, allowRemote: false },
-      events,
-    )
-    expect(http.adminConfigured()).toBe(false)
-    expect(
-      (
-        await http.server.inject({
-          method: 'POST',
-          url: '/api/auth/setup',
-          headers: headers(),
-          payload: { password },
-        })
-      ).statusCode,
-    ).toBe(400)
-    await expect(http.setupAdmin('short')).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
-    await http.setupAdmin('native-private-пароль')
-    expect(http.adminConfigured()).toBe(true)
-    await expect(http.setupAdmin(password)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    http = await createHttpServer(core, { host: '127.0.0.1', port: 3210 }, events)
+    expect((await http.server.inject({ url: '/api/auth', headers: headers() })).json()).toEqual({
+      configured: false,
+    })
+    const setup = await http.server.inject({
+      method: 'POST',
+      url: '/api/auth/setup',
+      headers: headers(),
+      payload: { password },
+    })
+    expect(setup.statusCode).toBe(200)
+    expect((await http.server.inject({ url: '/api/auth', headers: headers() })).json()).toEqual({
+      configured: true,
+    })
     const login = await http.server.inject({
       method: 'POST',
       url: '/api/auth/login',
       headers: headers(),
-      payload: { password: 'native-private-пароль' },
+      payload: { password },
     })
     expect(login.statusCode).toBe(200)
-    expect(await fs.readdir(temp)).not.toContain('admin-setup-token')
-    expect(await fs.readFile(path.join(temp, 'admin.json'), 'utf8')).not.toContain(
-      'native-private-пароль',
-    )
-  })
-
-  it('does not expose native setup for an explicitly remote origin', async () => {
-    await restartHttp('https://gate.example')
-    await expect(http.setupAdmin(password)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await fs.readFile(path.join(temp, 'admin.json'), 'utf8')).not.toContain(password)
   })
 
   it('keeps backend health separate from game readiness and enforces Host, Origin and authentication', async () => {
@@ -361,10 +340,39 @@ describe('authenticated HTTP transport over real application commands', () => {
     ).toBe(403)
   })
 
+  it('accepts localhost and private LAN hosts without a fixed origin, but rejects public hosts', async () => {
+    for (const host of [
+      'localhost:3210',
+      '127.0.0.1:3210',
+      '10.4.0.12:3210',
+      '172.20.0.2:3210',
+      '192.168.1.20:3210',
+    ]) {
+      expect((await http.server.inject({ url: '/health', headers: { host } })).statusCode).toBe(200)
+    }
+
+    for (const host of ['gate.example:3210', '8.8.8.8:3210', '192.168.1.20:3211']) {
+      expect((await http.server.inject({ url: '/health', headers: { host } })).statusCode).toBe(403)
+    }
+
+    expect(
+      (
+        await http.server.inject({
+          method: 'POST',
+          url: '/api/auth/login',
+          headers: {
+            host: '192.168.1.20:3210',
+            origin: 'http://192.168.1.21:3210',
+          },
+          payload: { password },
+        })
+      ).statusCode,
+    ).toBe(403)
+  })
+
   it('sets session cookies, persists only a password hash, rotates login and revokes logout', async () => {
     const credentials = await fs.readFile(path.join(temp, 'admin.json'), 'utf8')
     expect(credentials).not.toContain(password)
-    await expect(fs.stat(path.join(temp, 'admin-setup-token'))).rejects.toThrow()
     const login = await http.server.inject({
       method: 'POST',
       url: '/api/auth/login',
@@ -386,11 +394,7 @@ describe('authenticated HTTP transport over real application commands', () => {
   it('keeps admin credentials across restart but invalidates sessions and runtime IDs', async () => {
     const instance = http.instance
     await http.close()
-    http = await createHttpServer(
-      core,
-      { host: '127.0.0.1', port: 3210, allowRemote: false },
-      events,
-    )
+    http = await createHttpServer(core, { host: '127.0.0.1', port: 3210 }, events)
     expect(http.instance).not.toBe(instance)
     expect(
       (await http.server.inject({ url: '/api/auth/session', headers: headers() })).statusCode,
@@ -408,7 +412,7 @@ describe('authenticated HTTP transport over real application commands', () => {
           method: 'POST',
           url: '/api/auth/setup',
           headers: headers(),
-          payload: { password, token: 'a'.repeat(64) },
+          payload: { password },
         })
       ).statusCode,
     ).toBe(401)
@@ -523,26 +527,29 @@ describe('authenticated HTTP transport over real application commands', () => {
     expect(remove).not.toHaveBeenCalled()
   })
 
-  it('uses Secure cookies for an explicitly configured HTTPS proxy origin', async () => {
+  it('keeps LAN HTTP cookies scoped to the configured origin', async () => {
     await http.close()
-    http = await createHttpServer(
-      core,
-      { host: '127.0.0.1', port: 3210, allowRemote: false, publicOrigin: 'https://gate.example' },
-      events,
-    )
+    http = await createHttpServer(core, { host: '0.0.0.0', port: 3210 }, events)
     const login = await http.server.inject({
       method: 'POST',
       url: '/api/auth/login',
-      headers: { host: 'gate.example', origin: 'https://gate.example' },
+      headers: { host: '192.168.1.20:3210', origin: 'http://192.168.1.20:3210' },
       payload: { password, remember: true },
     })
     expect(login.statusCode).toBe(200)
-    expect(String(login.headers['set-cookie'])).toContain('; Secure')
+    expect(String(login.headers['set-cookie'])).not.toContain('; Secure')
     const setCookies = login.headers['set-cookie']
     expect(Array.isArray(setCookies)).toBe(true)
     if (!Array.isArray(setCookies)) throw new Error('Missing session and remember cookies')
-    expect(setCookies.every((value) => value.endsWith('; Secure'))).toBe(true)
-    expect((await http.server.inject({ url: '/health', headers: headers() })).statusCode).toBe(403)
+    expect(setCookies.every((value) => !value.endsWith('; Secure'))).toBe(true)
+    expect(
+      (
+        await http.server.inject({
+          url: '/health',
+          headers: { host: '192.168.1.20:3210' },
+        })
+      ).statusCode,
+    ).toBe(200)
   })
 
   it('shares the write lock across tabs while reads and cancellation remain available', async () => {
@@ -593,7 +600,7 @@ describe('authenticated HTTP transport over real application commands', () => {
     expect(JSON.stringify(core.logs.lines)).not.toContain(secret)
   })
 
-  it('rate limits authentication attempts and requires explicit remote configuration', async () => {
+  it('rate limits authentication attempts and allows LAN binding without a fixed origin', async () => {
     for (let index = 0; index < 4; index++) {
       expect(
         (
@@ -617,13 +624,15 @@ describe('authenticated HTTP transport over real application commands', () => {
       ).statusCode,
     ).toBe(429)
     expect(
-      backendConfigurationSchema.safeParse({ dataDirectory: temp, http: { host: '0.0.0.0' } })
-        .success,
+      backendConfigurationSchema.safeParse({
+        dataDirectory: temp,
+        http: { host: '0.0.0.0', publicOrigin: 'http://192.168.1.20:3210' },
+      }).success,
     ).toBe(false)
     expect(
       backendConfigurationSchema.safeParse({
         dataDirectory: temp,
-        http: { host: '0.0.0.0', allowRemote: true, publicOrigin: 'https://gate.example' },
+        http: { host: '0.0.0.0' },
       }).success,
     ).toBe(true)
   })

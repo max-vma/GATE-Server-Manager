@@ -70,13 +70,6 @@ namespace Gate.Launcher
                 backend.Start();
                 bool success = backend.WaitUntilReady(30000);
                 success = success && Directory.Exists(backend.DataDirectory);
-                if (success && !backend.AdminConfigured)
-                {
-                    // Synthetic first-run setup only in explicit smoke mode; never print this password.
-                    byte[] bytes = new byte[24];
-                    using (var random = System.Security.Cryptography.RandomNumberGenerator.Create()) random.GetBytes(bytes);
-                    success = backend.SetupAdmin(Convert.ToBase64String(bytes) + "-пароль");
-                }
                 backend.RequestShutdown();
                 bool stopped = backend.WaitForExit(30000);
                 if (!success) return 2;

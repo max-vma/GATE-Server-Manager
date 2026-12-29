@@ -6,7 +6,6 @@ import { http } from './transport'
 export function useLogin() {
   const { configured, status } = useConnection()
   const [password, setPassword] = useState('')
-  const [token, setToken] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
   const [remember, setRemember] = useState(false)
@@ -16,9 +15,8 @@ export function useLogin() {
     setError(false)
 
     try {
-      await http.login(password, configured ? undefined : token, remember)
+      await http.login(password, remember)
       setPassword('')
-      setToken('')
       refreshResources()
     } catch {
       setError(true)
@@ -32,8 +30,6 @@ export function useLogin() {
     status,
     password,
     setPassword,
-    token,
-    setToken,
     pending,
     error,
     submit,

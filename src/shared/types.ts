@@ -121,6 +121,7 @@ export interface AppInfo {
   secureStorage: boolean
   secretLocked: boolean
   settingsRecovered: boolean
+  insecureRemoteHttp?: boolean
   platform: string
 }
 export interface Snapshot {

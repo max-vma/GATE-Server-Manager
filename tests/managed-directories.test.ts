@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { readBackendConfiguration } from '../src/backend/configuration'
+import { backendConfigurationSchema, readBackendConfiguration } from '../src/backend/configuration'
 import { initializeBackendSettings } from '../src/backend/initialize-settings'
 import { steamDirectory, validateManagerBase } from '../src/backend/managed-directories'
 import { executable } from '../src/main/abiotic'
@@ -29,6 +29,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   await fs.rm(root, { recursive: true, force: true })
 })
 
@@ -37,6 +38,39 @@ function initialize(settings = new SettingsService(dataDirectory, testSecrets)) 
 }
 
 describe('automatic backend-owned portable directories', () => {
+  it('allows LAN binding without a fixed public origin', () => {
+    expect(
+      backendConfigurationSchema.safeParse({
+        dataDirectory,
+        http: { host: '0.0.0.0' },
+      }).success,
+    ).toBe(true)
+    expect(
+      backendConfigurationSchema.safeParse({
+        dataDirectory,
+        http: {
+          host: '0.0.0.0' as const,
+          publicOrigin: 'http://192.168.1.20:3210',
+        },
+      }).success,
+    ).toBe(false)
+  })
+
+  it('applies validated HTTP runtime environment overrides', async () => {
+    const configFile = path.join(base, 'backend.json')
+
+    await atomicWrite(configFile, JSON.stringify({ dataDirectory }))
+    vi.stubEnv('GATE_HTTP_HOST', '0.0.0.0')
+    vi.stubEnv('GATE_HTTP_PORT', '3210')
+
+    await expect(readBackendConfiguration(['--config', configFile])).resolves.toMatchObject({
+      http: {
+        host: '0.0.0.0',
+        port: 3210,
+      },
+    })
+  })
+
   it('honors an existing local backend.json when started without arguments', async () => {
     const external = path.join(root, 'external data')
     await atomicWrite(path.join(base, 'backend.json'), JSON.stringify({ dataDirectory: external }))

@@ -77,12 +77,17 @@ const backend = await attachHttp(
   {
     host: '127.0.0.1',
     port: Number(port),
-    allowRemote: false,
   },
   events,
   path.resolve('out/web'),
 )
-await backend.setupAdmin('installation-admin-fixture')
+const setup = await fetch(`${backend.origin}/api/auth/setup`, {
+  method: 'POST',
+  headers: { Origin: backend.origin, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ password: 'installation-admin-fixture' }),
+})
+
+if (!setup.ok) throw new Error('Fixture administrator setup failed.')
 process.on('message', (message: unknown) => {
   if (message === 'shutdown') {
     void backend.shutdown().then(() => process.disconnect?.())

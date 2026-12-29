@@ -9,7 +9,6 @@ export const webEnglish = {
   'Мир на backend: {{id}}': 'World on the backend: {{id}}',
   'Вход администратора': 'Administrator login',
   'Настройка администратора': 'Administrator setup',
-  'Локальный токен настройки': 'Local setup token',
   'Пароль администратора': 'Administrator password',
   'Создать администратора': 'Create administrator',
   Войти: 'Sign in',
@@ -28,8 +27,6 @@ export const webEnglish = {
     'No password is set. A blank field leaves it unchanged.',
   'Сессия истекла. Войдите снова; несохранённые поля остаются в этой вкладке.':
     'Session expired. Sign in again; unsaved fields remain in this tab.',
-  'Прочитайте admin-setup-token в каталоге данных backend. Не передавайте токен в URL.':
-    'Read admin-setup-token in the backend data directory. Never put the token in a URL.',
   'Не удалось войти. Проверьте данные и соединение; после нескольких попыток подождите минуту.':
     'Sign-in failed. Check your credentials and connection; wait a minute after repeated attempts.',
   'Соединение потеряно. Изменяющие команды не повторяются.':

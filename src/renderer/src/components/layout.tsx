@@ -170,6 +170,13 @@ export function MainContent({
           {t('Настройки восстановлены после повреждения. Проверьте значения перед запуском.')}
         </Notice>
       ) : null}
+      {snapshot.app.insecureRemoteHttp ? (
+        <Notice>
+          {t(
+            'Панель доступна по HTTP в локальной сети. Пароль и сессии не зашифрованы; используйте этот режим только в доверенной сети.',
+          )}
+        </Notice>
+      ) : null}
       {!onboarded && startedUninstalled ? (
         <Onboarding onClose={onCloseOnboarding} />
       ) : (

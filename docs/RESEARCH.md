@@ -50,6 +50,18 @@ Sandbox: файл `SandboxSettings.ini` в директории мира, сек
 - Пробрасываются только игровой `port` и `queryPort` из конфигурации Abiotic Factor (основание — подтверждённые launch-параметры выше); `LANOnly` не пробрасывается. Аренда ограничена 120 с, продление каждые 60 с при работе приложения, удаление — только после проверки принадлежности правила. При выходе приложения без остановки сервера аренда истекает без продления.
 - Ответ UPnP подтверждает принятие правила роутером, но не входящее соединение через интернет, корректность Windows Firewall, публичность IPv4 или отсутствие CG-NAT. Реальный роутер/сервер не использовались; автоматические тесты работают с имитацией роутера.
 
+## Linux SteamCMD Windows depot — 2026-12-29
+
+- Valve SteamCMD documentation (Cross-Platform Installation) documents
+  `+@sSteamCmdForcePlatformType windows` for downloading Windows depots from Linux:
+  https://developer.valvesoftware.com/wiki/SteamCMD#Cross-Platform_Installation
+- Проверка в одноразовом Ubuntu 24.04 x86_64 Docker container: официальный Linux SteamCMD
+  (`steamcmd_linux.tar.gz`) с `+@sSteamCmdForcePlatformType windows`, anonymous login и
+  `app_update 2857200 validate` завершился сообщением `Success! App '2857200' fully installed`;
+  ожидаемый `AbioticFactorServer-Win64-Shipping.exe` найден, installation заняла около 3.1 GB.
+  Использован только временный Docker volume. Этот результат подтверждает получение depot,
+  но не запуск через Wine и не Query-readiness игры.
+
 ## Windows DPAPI — 2026-12-27
 
 - Microsoft [.NET ProtectedData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata?view=windowsdesktop-9.0) описывает штатную Windows-only оболочку DPAPI в `System.Security.dll`.

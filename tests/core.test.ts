@@ -181,6 +181,13 @@ describe('operational safeguards', () => {
     expect(sameProcess(a, { ...a, executable: 'd:\\SERVER.EXE' })).toBe(true)
     expect(sameProcess(a, { ...a, created: '2026-01-02' })).toBe(false)
     expect(sameProcess(a, { ...a, executable: 'D:\\other.exe' })).toBe(false)
+    expect(
+      sameProcess(
+        { ...a, executable: '/opt/Game/server.exe' },
+        { ...a, executable: '/opt/game/server.exe' },
+        'linux',
+      ),
+    ).toBe(false)
   })
   it('redacts known secrets even outside launch-argument lines', () => {
     expect(redact('-ServerPassword="my secret" -AdminPassword=abc token=xyz', ['xyz'])).toBe(

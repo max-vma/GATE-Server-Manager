@@ -31,8 +31,6 @@ export function equalToken(left: string, right: string): boolean {
 export class AuthStore {
   private credentials?: z.infer<typeof credentialsSchema>
 
-  private setupToken = ''
-
   private settingUp = false
 
   constructor(private directory: string) {}
@@ -49,30 +47,16 @@ export class AuthStore {
 
   async initialize(): Promise<void> {
     const file = path.join(this.directory, 'admin.json')
-    const tokenFile = path.join(this.directory, 'admin-setup-token')
 
     await rejectLinks(file)
-    await rejectLinks(tokenFile)
 
     if (await exists(file)) {
       invariant((await fs.stat(file)).size < 4096, 'AUTH_STORAGE', 'Invalid credential file.')
       this.credentials = credentialsSchema.parse(JSON.parse(await fs.readFile(file, 'utf8')))
-
-      return
     }
-
-    // Rotate an unused setup token on every restart. Never print it or put it in a URL.
-    this.setupToken = randomToken()
-    await fs.writeFile(tokenFile, this.setupToken, { mode: 0o600 })
   }
 
-  async setup(token: string, password: string): Promise<void> {
-    invariant(equalToken(token, this.setupToken), 'UNAUTHORIZED', 'Authentication failed.')
-    await this.setupLocal(password)
-  }
-
-  // Only the authenticated private launcher channel may call this without the file token.
-  async setupLocal(password: string): Promise<void> {
+  async setup(password: string): Promise<void> {
     invariant(
       !this.configured && !this.settingUp && password.length >= 12 && password.length <= 256,
       'UNAUTHORIZED',
@@ -90,8 +74,6 @@ export class AuthStore {
         mode: 0o600,
       })
       this.credentials = credentials
-      this.setupToken = ''
-      await fs.unlink(path.join(this.directory, 'admin-setup-token'))
     } finally {
       this.settingUp = false
     }

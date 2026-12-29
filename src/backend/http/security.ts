@@ -1,3 +1,5 @@
+import { isIP } from 'node:net'
+
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 
 import { AppError, invariant } from '../../main/utils/errors'
@@ -30,10 +32,51 @@ export function safeResult<T>(result: Result<T>): Result<T> {
   return { ok: false, error: { code: result.error.code, message: 'Command failed.', details: '' } }
 }
 
-export function checkOrigin(request: FastifyRequest, origin: string): void {
-  const url = new URL(origin)
+function permittedHost(hostname: string): boolean {
+  const value = hostname.replace(/^\[|\]$/g, '').toLowerCase()
 
-  invariant(request.headers.host === url.host, 'FORBIDDEN', 'Host rejected.')
+  if (value === 'localhost' || value === '::1') return true
+  if (isIP(value) !== 4) return false
+
+  const [first, second] = value.split('.').map(Number)
+
+  return (
+    first === 127 ||
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168)
+  )
+}
+
+export function requestOrigin(request: FastifyRequest, port: number): string {
+  const host = request.headers.host
+
+  invariant(typeof host === 'string' && host.length <= 255, 'FORBIDDEN', 'Host rejected.')
+
+  let url: URL
+
+  try {
+    url = new URL(`http://${host}`)
+  } catch {
+    invariant(false, 'FORBIDDEN', 'Host rejected.')
+  }
+
+  invariant(
+    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash,
+    'FORBIDDEN',
+    'Host rejected.',
+  )
+  const requestPort = url.port ? Number(url.port) : 80
+
+  invariant(requestPort === port, 'FORBIDDEN', 'Host port rejected.')
+  invariant(permittedHost(url.hostname), 'FORBIDDEN', 'Host rejected.')
+
+  return `http://${url.host}`
+}
+
+export function checkOrigin(request: FastifyRequest, port: number): string {
+  const origin = requestOrigin(request, port)
+
   invariant(
     !request.headers.origin || request.headers.origin === origin,
     'FORBIDDEN',
@@ -49,14 +92,16 @@ export function checkOrigin(request: FastifyRequest, origin: string): void {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     invariant(request.headers.origin === origin, 'FORBIDDEN', 'Origin required.')
   }
+
+  return origin
 }
 
-export function installSecurity(server: FastifyInstance, origin: string): void {
+export function installSecurity(server: FastifyInstance, port: number): void {
   server.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
     reply.header('X-Content-Type-Options', 'nosniff')
     reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'")
-    checkOrigin(request, origin)
+    checkOrigin(request, port)
   })
   server.setErrorHandler((error, _request, reply) => {
     const code = error instanceof AppError ? error.code : 'VALIDATION'

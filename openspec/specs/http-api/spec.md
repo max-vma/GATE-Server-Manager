@@ -23,7 +23,8 @@ API-only. CORS не включается, CSP остаётся включённ�
 
 ### Requirement: Request origin and diagnostic boundaries
 
-Каждый запрос SHALL проверять точный Host; предоставленный Origin должен совпадать,
+Каждый запрос SHALL проверять Host: localhost, loopback или частный LAN IPv4 на настроенном
+HTTP-порту. Предоставленный Origin должен точно совпадать с HTTP origin этого Host,
 а POST требует Origin обязательно. Cross-site Fetch Metadata отклоняются. Ошибки не
 раскрывают stack, секреты или внутренние подробности; ответы имеют Cache-Control:no-store.
 Тела/заголовки запросов не журналируются. Общий JSON-лимит — 64 KiB, request timeout — 15 s.
@@ -36,7 +37,8 @@ API-only. CORS не включается, CSP остаётся включённ�
 #### Scenario: Remote listener configuration
 
 - **WHEN** оператор включает 0.0.0.0
-- **THEN** необходимы allowRemote:true и HTTPS publicOrigin; Node сам не включает TLS
+- **THEN** панель доступна по HTTP в доверенной LAN с проверками Host/Origin;
+  предварительно задавать LAN IPv4 не требуется
 
 ### Requirement: Authenticated mutations bound to runtime
 
@@ -184,12 +186,12 @@ uploads и реальные proxy timeouts не считаются принят�
 - **WHEN** ticket использует не создавшая его сессия либо истёк TTL
 - **THEN** доступ отклоняется; нужно заново подготовить экспорт
 
-### Requirement: Explicit HTTPS proxy boundary
+### Requirement: LAN HTTP boundary
 
-Удалённый доступ SHALL требовать явной настройки publicOrigin с HTTPS; proxy сохраняет
-точный Host и не буферизует SSE. Forwarded-заголовки не обходят Host/Origin. Нельзя
-публиковать Node TCP-порт напрямую, отключать проверку TLS или писать секреты в proxy logs.
-Настройка TLS/firewall/роутера — действие оператора, не автоматическое действие приложения.
+Панель SHALL использовать HTTP для локального доступа и доверенной LAN. UI и документация
+SHALL предупреждать о незашифрованной передаче пароля и сессии при LAN-доступе.
+Forwarded-заголовки SHALL NOT обходить Host/Origin. Настройка firewall/роутера — действие
+оператора, не автоматическое действие приложения.
 
 #### Scenario: Spoofed forwarded headers
 

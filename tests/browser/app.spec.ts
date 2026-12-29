@@ -115,9 +115,6 @@ test('browser setup, secret-free config, second tab, draft protection and downlo
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(url)
   await expect(page.getByRole('heading', { name: 'Настройка администратора' })).toBeVisible()
-  await page
-    .getByLabel('Локальный токен настройки')
-    .fill(await fs.readFile(path.join(data, 'admin-setup-token'), 'utf8'))
   await page.getByLabel('Пароль администратора').fill(adminPassword)
   await page.getByRole('button', { name: 'Создать администратора' }).click()
   await expect(page.getByText('Backend подключён', { exact: true })).toBeVisible()
