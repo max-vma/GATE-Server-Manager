@@ -80,7 +80,11 @@ test('automatic path, explicit install, progress, cancellation, error and retry 
 }) => {
   const base = path.join(root, 'Менеджер с пробелами')
   const server = path.join(base, 'server')
+  await page.addInitScript(() => {
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
+  })
   await page.goto(url)
+  expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe('undefined')
   await page.getByLabel('Пароль администратора').fill('installation-admin-fixture')
   await page.getByRole('button', { name: 'Войти', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Место для вашего сервера' })).toBeVisible()

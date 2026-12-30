@@ -5,6 +5,7 @@ import {
   type WebInput,
   type WebOutputs,
 } from '../../../shared/web-contracts'
+import { createRequestId } from './request-id'
 import { useConnection } from './state'
 
 export interface Session {
@@ -121,7 +122,7 @@ export class HttpClient {
   }
 
   async mutate<T>(url: string, payload: object): Promise<Result<T>> {
-    const requestId = crypto.randomUUID()
+    const requestId = createRequestId()
     let operation: ClientOperation
 
     try {

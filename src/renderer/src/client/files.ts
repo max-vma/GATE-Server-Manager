@@ -1,4 +1,5 @@
 import type { Result } from '../../../shared/types'
+import { createRequestId } from './request-id'
 import { type ClientOperation, failure, http, HttpFailure } from './transport'
 
 export function selectFile(kind: 'sandbox' | 'worlds'): Promise<File | null> {
@@ -24,7 +25,7 @@ export async function upload<T>(kind: 'sandbox' | 'worlds'): Promise<Result<T | 
     return failure('TRANSFER_LIMIT', 'Файл превышает допустимый размер.')
   }
 
-  const requestId = crypto.randomUUID()
+  const requestId = createRequestId()
 
   try {
     const response = await http.request<{ operation: ClientOperation }>(

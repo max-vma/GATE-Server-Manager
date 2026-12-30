@@ -30,6 +30,38 @@ class FixtureEventSource extends EventTarget {
 }
 
 describe('typed browser transport without preload', () => {
+  it('submits installation without randomUUID and reconciles using the same UUID without replay', async () => {
+    const getRandomValues = crypto.getRandomValues.bind(crypto)
+    vi.stubGlobal('crypto', { getRandomValues })
+    const result = { ok: true }
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Response lost'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ operation: { id: 'fixture', status: 'succeeded', result } })),
+      )
+    vi.stubGlobal('fetch', fetch)
+    const client = new HttpClient()
+    client.session = { csrf: 'csrf-fixture', instance: 'instance-fixture' }
+
+    expect(await client.command('installation.install', undefined)).toEqual(result)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/commands/installation.install')
+    const options = fetch.mock.calls[0]?.[1] as RequestInit
+    if (typeof options.body !== 'string') throw new Error('Expected JSON request body')
+    const body = JSON.parse(options.body) as { requestId: string }
+    expect(body.requestId).toMatch(
+      /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/,
+    )
+    expect(options.method).toBe('POST')
+    expect(options.headers).toMatchObject({
+      'X-CSRF-Token': 'csrf-fixture',
+      'X-GATE-Instance': 'instance-fixture',
+    })
+    expect(fetch.mock.calls[1]?.[0]).toBe(`/api/requests/${body.requestId}`)
+    expect((fetch.mock.calls[1]?.[1] as RequestInit).method).toBeUndefined()
+  })
+
   it('refreshes runtime identity and CSRF after remembered-session recovery without replaying a mutation', async () => {
     vi.stubGlobal('EventSource', FixtureEventSource)
     const fetch = vi

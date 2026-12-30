@@ -206,3 +206,21 @@ Linux/WSL, реальная игра/Query и Windows portable в этом пр�
 
 Проверки выполнены на Windows с временными fixtures; ручное открытие браузера из tray,
 Linux runtime и реальная игра в этом прогоне не проверялись.
+
+## ID запросов при LAN HTTP-доступе (2026-12-30)
+
+Добавлен общий генератор UUID v4 для команд и загрузки файлов: при отсутствии
+`crypto.randomUUID` используется `crypto.getRandomValues`, доступный в HTTP-контексте.
+Регрессионный transport-тест проверяет отправку установки и сверку потерянного ответа
+по тому же UUID без повторного POST. Browser installation-сценарий выполняется с
+отключённым `crypto.randomUUID` и тестовым backend без скачивания игровых файлов.
+
+- `pnpm lint`: успешно, 0 ошибок и предупреждений.
+- `pnpm build`: успешно, включая typecheck; предупреждение web chunk 700.49 kB.
+- `pnpm test --maxWorkers=2`: 254 passed, 2 skipped, 36 файлов; включая native/fallback UUID.
+- `pnpm test:web`: 7/7, включая установку/отмену/повтор без `crypto.randomUUID`.
+- `openspec validate --specs`: 11 passed, 0 failed; прежнее предупреждение о длинном сетевом требовании.
+
+Проверки выполнены на Windows с временными fixtures. Docker CLI недоступен в текущем
+окружении (`docker version` завершился ошибкой CommandNotFoundException), поэтому
+Docker-образ не пересобирался; реальная установка SteamCMD в Linux не проверялась.

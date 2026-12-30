@@ -21,6 +21,11 @@ backend за остановку игры или завершение опера�
 - **WHEN** пользователь открывает интерфейс в обычном браузере
 - **THEN** интерфейс работает через HTTP API без native bridge и не получает произвольный доступ к компьютеру backend
 
+#### Scenario: Request IDs work over LAN HTTP
+
+- **WHEN** пользователь открывает панель по LAN HTTP и браузер не предоставляет `crypto.randomUUID`
+- **THEN** клиент создаёт UUID v4 через `crypto.getRandomValues` для команд и импорта файлов, сохраняя проверки сессии/CSRF/instance и сверку потерянного ответа по исходному requestId без автоматического повтора мутации
+
 ### Requirement: Snapshot and event stream resynchronization
 
 Клиент SHALL получить snapshot перед подпиской на события и применять только новые
